@@ -28,7 +28,8 @@ webGuardian is a learning project for building a modular website security assess
 - Accepts only `http` and `https` URLs on ports 80 and 443.
 - Rejects: embedded credentials, fragments, unsupported schemes, malformed or numeric-looking domains, `localhost`/`.local`/`.internal` names, and private, loopback or other non-public IP addresses (IPv4 and IPv6).
 - Generates interactive Swagger documentation automatically.
-- Ships with 57 automated tests.
+- Includes a simple **browser page** (`/ui/`) that shows how a web page, the API and the rules work together.
+- Ships with 64 automated tests.
 
 ## 2. Project structure
 
@@ -38,12 +39,17 @@ webGuardian/
 │   ├── __init__.py              # package marker + version number
 │   ├── main.py                  # FastAPI app and endpoints
 │   ├── schemas.py               # request/response models
+│   ├── static/                  # the FRONTEND (what the browser shows)
+│   │   ├── index.html           #   the page skeleton: text, boxes, buttons
+│   │   ├── style.css            #   the look: colours and layout
+│   │   └── app.js               #   the behaviour: calls the API, shows answers
 │   └── security/
 │       ├── __init__.py
 │       └── url_validator.py     # URL safety rules
 ├── tests/
 │   ├── test_url_validator.py    # validator unit tests
-│   └── test_api.py              # endpoint tests
+│   ├── test_api.py              # endpoint tests
+│   └── test_frontend.py         # browser page tests
 ├── .gitattributes               # consistent line endings (Windows + Linux)
 ├── .gitignore
 ├── pytest.ini                   # lets `pytest` find the app package
@@ -101,12 +107,36 @@ python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 | What | URL |
 |---|---|
+| **Browser page (start here)** | http://127.0.0.1:8000/ui/ |
 | API info | http://127.0.0.1:8000/ |
 | Health check | http://127.0.0.1:8000/health |
 | Swagger UI | http://127.0.0.1:8000/docs |
 | ReDoc | http://127.0.0.1:8000/redoc |
 
 Keep the terminal open while using the API. Press `Ctrl+C` to stop. `--reload` restarts the server automatically whenever you save a file.
+
+### The browser page (`/ui/`)
+
+Open <http://127.0.0.1:8000/ui/> for a friendlier way to try the API than Swagger. The page has four parts:
+
+1. **The 4-step journey** at the top lights up as you press *Check*: you type, the browser sends, the API decides, the page shows.
+2. **Try it**: type a URL, or click an example. Green examples are accepted, red ones are rejected, and each red one teaches one rule.
+3. **Behind the scenes**: the real request the page sent and the real response the API returned (including the HTTP status code).
+4. **The rules** table and a **history** of your checks.
+
+**Frontend and backend, in one sentence each:** the *frontend* (the three files in `app/static/`) is what you see and click; the *backend* (`app/main.py` and the validator) holds the rules. The page never judges a URL itself, it only asks the API and shows the answer.
+
+How the three frontend files cooperate:
+
+| File | Job | Think of it as |
+|---|---|---|
+| `index.html` | What is on the page | the skeleton |
+| `style.css` | How it looks | the clothes |
+| `app.js` | What happens on a click | the brain |
+
+Reading order for students: `index.html` (2 min), then `app.js` from top to bottom. It is split into 10 numbered parts and every line that matters is commented. Part 5, `sendToApi`, is the core: one `fetch` call that sends JSON to the API.
+
+If the page shows **API offline**, the server is not running. Start it with the command above.
 
 ## 5. Try the API
 
@@ -175,10 +205,10 @@ pytest -v
 Expected ending:
 
 ```text
-57 passed
+64 passed
 ```
 
-`python -m pytest -v` works too. The suite covers accepted URLs, rejected URLs (including disguised IP tricks such as `http://0x7f.0.0.1`) and every endpoint.
+`python -m pytest -v` works too. The suite covers accepted URLs, rejected URLs (including disguised IP tricks such as `http://0x7f.0.0.1`), every endpoint, and the browser page. One test sends every example button on the page to the real API, so the examples students see are always correct.
 
 ## 7. How it is built
 
@@ -206,6 +236,13 @@ Only assess websites you own or have explicit written permission to test.
 3. Add a `GET /api/v1/rules` endpoint listing the validation rules in plain English.
 4. Add a rule that blocks a list of domains you choose, with a test for it.
 
+**Frontend tasks**
+
+5. In `style.css`, change `--accent` to a colour you like and refresh the page.
+6. In `index.html`, add a new example button (copy an existing one and change `data-url`). Set `data-expect` to what you think the API will answer, then run `pytest` to check your prediction.
+7. In `app.js`, add a message to the `LESSONS` list for a rule of your own.
+8. After task 2 above (return the hostname), show the hostname in the answer box.
+
 ## 10. Roadmap
 
 | Module | Planned functionality |
@@ -215,7 +252,7 @@ Only assess websites you own or have explicit written permission to test.
 | 3 | HTTP security-header assessment |
 | 4 | Cookie security and information-disclosure checks |
 | 5 | Risk scoring, SQLite scan history and reports |
-| 6 | Browser-based dashboard |
+| 6 | Browser-based dashboard (a simple first page already exists at `/ui/`) |
 | 7 | Controlled active testing against authorized targets |
 | 8 | Integration, test coverage and final documentation |
 

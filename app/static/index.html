@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<!--
+  webGuardian - URL checker page  (the FRONTEND)
+
+  HOW THE THREE FILES FIT TOGETHER
+    index.html  = the SKELETON : what is on the page (text, boxes, buttons)
+    style.css   = the LOOK     : colours, spacing, layout
+    app.js      = the BRAIN    : what happens when you click a button
+
+  The page does NOT check URLs itself. It sends the URL to the API (the
+  BACKEND, written in Python) and shows whatever the API answers.
+  Frontend = what you see.   Backend = where the rules live.
+
+  Open this page at   http://127.0.0.1:8000/ui/   while the server is running.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>webGuardian URL Checker</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div>
+    <h1>webGuardian <span class="thin">URL checker</span></h1>
+    <p class="sub">Type a website address. The page asks the API if it is a safe target to assess.
+       <strong>No website is contacted.</strong></p>
+  </div>
+  <!-- Filled in by app.js: calls GET /health to see if the API is running -->
+  <div id="api-status" class="pill pill-wait" role="status">Checking API...</div>
+</header>
+
+<main>
+
+  <!-- ===== 1. THE JOURNEY OF ONE CLICK ===== -->
+  <section class="card" aria-labelledby="journey-title">
+    <h2 id="journey-title">What happens when you press "Check"</h2>
+    <ol class="journey" id="journey">
+      <li data-step="1"><span class="num">1</span><strong>You type</strong><small>a URL into the box</small></li>
+      <li data-step="2"><span class="num">2</span><strong>Browser sends</strong><small>a request to the API (JavaScript <code>fetch</code>)</small></li>
+      <li data-step="3"><span class="num">3</span><strong>API decides</strong><small>Python checks every rule</small></li>
+      <li data-step="4"><span class="num">4</span><strong>Page shows</strong><small>the answer in plain words</small></li>
+    </ol>
+  </section>
+
+  <div class="two-col">
+
+    <!-- ===== 2. TRY IT ===== -->
+    <section class="card" aria-labelledby="try-title">
+      <h2 id="try-title">Try it</h2>
+
+      <form id="check-form" autocomplete="off" novalidate>
+        <label for="url">Website address</label>
+        <div class="row">
+          <input id="url" name="url" type="text" inputmode="url" spellcheck="false"
+                 placeholder="https://example.com" maxlength="2100">
+          <button type="submit" id="check-btn">Check</button>
+        </div>
+      </form>
+
+      <!-- The answer appears here. aria-live makes screen readers read it out. -->
+      <div id="result" class="result result-empty" aria-live="polite">
+        <p>Your answer will appear here.</p>
+      </div>
+
+      <h3>Or click an example</h3>
+      <p class="hint">Each example teaches one rule. <span class="legend ok">green</span> = should be accepted,
+         <span class="legend bad">red</span> = should be rejected.</p>
+      <!--
+        data-url    = the address the button puts in the box
+        data-expect = what the API should answer (200 accepted / 422 rejected)
+        The automated test in tests/test_frontend.py sends every one of these
+        to the real API, so this list can never be wrong.
+      -->
+      <div class="examples" id="examples">
+        <button type="button" class="ex ok"  data-url="https://example.com"            data-expect="200">https://example.com</button>
+        <button type="button" class="ex ok"  data-url="http://example.org"             data-expect="200">http://example.org</button>
+        <button type="button" class="ex bad" data-url="http://127.0.0.1"               data-expect="422">http://127.0.0.1</button>
+        <button type="button" class="ex bad" data-url="http://192.168.1.1"             data-expect="422">http://192.168.1.1</button>
+        <button type="button" class="ex bad" data-url="http://localhost"               data-expect="422">http://localhost</button>
+        <button type="button" class="ex bad" data-url="ftp://example.com"              data-expect="422">ftp://example.com</button>
+        <button type="button" class="ex bad" data-url="http://user:pass@example.com"   data-expect="422">http://user:pass@example.com</button>
+        <button type="button" class="ex bad" data-url="https://example.com:8443"       data-expect="422">https://example.com:8443</button>
+        <button type="button" class="ex bad" data-url="http://0x7f.0.0.1"              data-expect="422">http://0x7f.0.0.1</button>
+        <button type="button" class="ex bad" data-url="https://example.com#top"        data-expect="422">https://example.com#top</button>
+      </div>
+    </section>
+
+    <!-- ===== 3. BEHIND THE SCENES ===== -->
+    <section class="card" aria-labelledby="scenes-title">
+      <h2 id="scenes-title">Behind the scenes</h2>
+      <p class="hint">This is the real conversation between this page and the API. It updates every time you press Check.</p>
+
+      <h3>The request <span class="tag">page &rarr; API</span></h3>
+      <pre id="req-box" class="code">Nothing sent yet.</pre>
+
+      <h3>The response <span class="tag">API &rarr; page</span></h3>
+      <pre id="res-box" class="code">Nothing received yet.</pre>
+
+      <details class="code-details">
+        <summary>Show me the JavaScript that does this</summary>
+        <pre class="code">// 1. Send the URL to the API
+const response = await fetch("/api/v1/validate", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ url: "https://example.com" })
+});
+
+// 2. Read the answer (JSON text becomes a JavaScript object)
+const data = await response.json();
+
+// 3. Decide what to show
+if (response.ok) {            // status 200
+  show("Accepted");
+} else {                      // status 422
+  show("Rejected", data.detail[0].msg);
+}</pre>
+      </details>
+    </section>
+  </div>
+
+  <!-- ===== 4. THE RULES ===== -->
+  <section class="card" aria-labelledby="rules-title">
+    <h2 id="rules-title">The rules the API applies</h2>
+    <p class="hint">These live in <code>app/security/url_validator.py</code>. A URL must pass <strong>all</strong> of them.</p>
+    <div class="scroll"><table class="rules">
+      <thead><tr><th>Rule</th><th>Why it exists</th><th>Example that breaks it</th></tr></thead>
+      <tbody>
+        <tr><td>Only <code>http</code> or <code>https</code></td><td>Other schemes can reach files or other services.</td><td><code>ftp://example.com</code></td></tr>
+        <tr><td>No username or password in the URL</td><td>Secrets must never travel inside an address.</td><td><code>http://user:pass@example.com</code></td></tr>
+        <tr><td>Port 80 or 443 only</td><td>Stops the tool being aimed at odd internal services.</td><td><code>https://example.com:8443</code></td></tr>
+        <tr><td>No <code>#fragment</code></td><td>A fragment is for the browser only and never reaches a server.</td><td><code>https://example.com#top</code></td></tr>
+        <tr><td>No <code>localhost</code>, <code>.local</code>, <code>.internal</code></td><td>These names mean &quot;this computer&quot; or &quot;the private network&quot;.</td><td><code>http://localhost</code></td></tr>
+        <tr><td>No private or loopback IP addresses</td><td>A scanner must never be tricked into probing its own network (called SSRF).</td><td><code>http://192.168.1.1</code></td></tr>
+        <tr><td>A real public domain name</td><td>Blocks disguised addresses and nonsense names.</td><td><code>http://0x7f.0.0.1</code></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ===== 5. HISTORY ===== -->
+  <section class="card" aria-labelledby="hist-title">
+    <h2 id="hist-title">Your checks this session</h2>
+    <p class="hint">Kept only in this browser tab. Refresh the page and it is gone.</p>
+    <ul id="history" class="history"><li class="empty">No checks yet.</li></ul>
+  </section>
+
+</main>
+
+<footer>
+  <p>Learning project &middot; Module 1 &middot; Only assess websites you own or have written permission to test.
+     &middot; <a href="/docs">API docs (Swagger)</a></p>
+</footer>
+
+<!-- The script goes last so every element above already exists when it runs. -->
+<script src="app.js"></script>
+</body>
+</html>
