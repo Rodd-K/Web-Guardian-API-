@@ -1,15 +1,16 @@
 # webGuardian — Website Security Assessment API
 
-**Current release:** Module 1 — API foundation and URL validation  
+**Current release:** Modules 1–4 — URL validation, SSL/TLS checks, security headers, cookies and information disclosure  
 **Difficulty:** Intermediate · **Language:** Python 3.10+ · **Framework:** FastAPI  
 **Works on:** Windows, Ubuntu/Linux, macOS
 
 webGuardian is a learning project for building a modular website security assessment platform that will inspect a site's security configuration, report findings and suggest fixes.
 
-> **Scope of Module 1:** it creates the FastAPI application and validates submitted URLs. It does **not** connect to any website or scan anything yet.
+> **What it does now:** Module 1 validates URLs. Modules 2–4 add a **passive scanner**: it makes ordinary page requests (one per redirect) and reports on the site's SSL/TLS certificate, security headers and cookies, with a score, a grade and how-to-fix advice. It never logs in, submits forms or attacks. **Only scan sites you own or have written permission to test.**
 
 ## Contents
 
+0. [**NEW: Modules 2–4, the scanner**](#modules-24-the-scanner)
 1. [What Module 1 does](#1-what-module-1-does)
 2. [Project structure](#2-project-structure)
 3. [Setup](#3-setup)
@@ -22,6 +23,114 @@ webGuardian is a learning project for building a modular website security assess
 10. [Roadmap](#10-roadmap)
 11. [Troubleshooting](#11-troubleshooting)
 
+## Modules 2–4: the scanner
+
+### What it checks
+
+| Module | Looks at | Example findings |
+|---|---|---|
+| **2 · SSL/TLS** | The padlock: certificate expiry, trusted issuer, name match, key size, protocol (TLS 1.3, old 1.0/1.1), cipher, HTTP→HTTPS redirect | "Certificate has expired", "Not trusted (self-signed)" |
+| **3 · Security headers** | HSTS, Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, COOP, CORS | "Clickjacking possible", "CORS allows every site with credentials" |
+| **4 · Cookies & disclosure** | Secure / HttpOnly / SameSite flags, `__Host-` prefixes, lifetimes; `Server` / `X-Powered-By` banners, internal IPs, tech-revealing cookie names | "Session cookie readable by JavaScript", "PHP/5.3.3 revealed" |
+
+Every finding has a severity (critical, high, medium, low, info, pass). Score = 100 minus penalties (critical 40, high 20, medium 10, low 4). Grade: A ≥ 90, B ≥ 80, C ≥ 65, D ≥ 50, otherwise F. If the site could not be reached, the grade is **N/A**, not a made-up number.
+
+### Endpoints
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/v1/scan` | Run any combination of modules. Body: `{"url": "...", "checks": ["tls","headers","cookies"], "confirm_authorized": true}` |
+| `POST /api/v1/scan/tls` · `/headers` · `/cookies` | One module only |
+| `GET /api/v1/config` | Lets the page know if lab mode is on |
+
+`confirm_authorized` **must** be `true`, otherwise the API answers HTTP 422. Each client may run 20 scans per minute (HTTP 429 after that; change with `WEBGUARDIAN_RATE_LIMIT`).
+
+### Use it in the browser
+
+Open `http://127.0.0.1:8000/ui/`. The **Security scan** tab is the default; the old URL checker is the second tab. Tick the permission box, press **Run scan**, and read the grade, certificate card, header table, cookie table and the findings list (click a finding for the fix). **Download full report** saves the JSON.
+
+### Practise safely: lab mode
+
+The sandbox rules of Module 1 forbid `localhost` and private addresses, so you cannot scan your own computer by default. **Lab mode** relaxes that for loopback only (`localhost`, `127.0.0.x`, `::1`); every other private address stays blocked. It is **off by default**.
+
+Included practice servers (all listen on 127.0.0.1 only):
+
+| Server | Address | What it is |
+|---|---|---|
+| Weak | `https://localhost:8443/` | Expired self-signed certificate, no security headers, careless cookies, `Apache/2.2.15` and `PHP/5.3.3` banners → grade **F** |
+| Strong | `https://localhost:8444/` | Valid certificate, every header, hardened `__Host-` cookie → grade **A** |
+| Redirect | `http://localhost:8080/` | Redirects to the strong site |
+
+**Terminal 1: start the practice servers** (from the `webGuardian` folder, venv active):
+
+```bash
+python -m lab.practice_server
+```
+
+**Terminal 2: start the API in lab mode.**
+
+Ubuntu / macOS:
+
+```bash
+export WEBGUARDIAN_LAB_MODE=1
+export WEBGUARDIAN_LAB_CA=lab/certs/lab-ca.pem
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Windows PowerShell:
+
+```powershell
+$env:WEBGUARDIAN_LAB_MODE = "1"
+$env:WEBGUARDIAN_LAB_CA = "lab\certs\lab-ca.pem"
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Windows Command Prompt: use `set WEBGUARDIAN_LAB_MODE=1` and `set WEBGUARDIAN_LAB_CA=lab\certs\lab-ca.pem`.
+
+Reload `/ui/`: **Practice targets** buttons appear. `WEBGUARDIAN_LAB_CA` makes the scanner trust the lab certificate authority so the strong site counts as trusted. (The first practice-server start creates the certificates in `lab/certs/`.)
+
+> Install the extra dependency first: `pip install -r requirements.txt` (adds `cryptography`).
+
+### How the scanner stays safe
+
+A scanner makes real network connections, so it is a classic **SSRF** target (tricking a server into contacting things it should not). Defences, in order:
+
+1. The Module 1 URL validator runs first.
+2. **Every** IP address the name resolves to must be public. If even one is private, the scan is refused.
+3. The connection goes to the **already checked IP**, never to the name again (blocks "DNS rebinding").
+4. Redirects are followed by hand, at most 5, and each new address is validated and resolved again. A redirect to `169.254.169.254`, `file://` or a private host is not followed, only reported.
+5. Timeouts, a 64 KB limit on headers, and the page body is never downloaded.
+6. Cookie **values are never stored or returned** — only names, flags and lengths.
+7. A permission confirmation and a rate limit discourage misuse.
+8. The page shows scanned text with `textContent`, never `innerHTML`, so a hostile server cannot inject script into your browser.
+
+### Honest limits
+
+- It is **passive**: it reports configuration, it does not test for vulnerabilities such as SQL injection.
+- Old TLS 1.0/1.1 detection depends on your computer's OpenSSL; the report says "could not be tested here" when it cannot know.
+- A good grade means "well configured", not "secure".
+- The rate limiter is in memory (resets on restart; a real service would use a shared store).
+
+### Where the code lives
+
+```text
+app/scanner/network.py      safe connections, redirects (the SSRF defences)
+app/scanner/tls_check.py    Module 2      app/scanner/header_check.py   Module 3
+app/scanner/cookie_check.py Module 4      app/scanner/service.py        runs modules, builds the report
+app/scanner/models.py       findings, scoring, report shapes
+app/ratelimit.py  app/config.py           lab/  practice servers and certificates
+app/static/scan.js          the scanner page
+```
+
+Each module is split into "collect facts" (network) and "judge facts" (a pure function, easy to unit-test).
+
+### Scanner practice tasks
+
+1. Scan the weak site, fix one thing in `lab/practice_server.py` (for example add `X-Content-Type-Options: nosniff`), restart it and watch the grade rise.
+2. Add a new header rule to `header_check.py` (for example `Cross-Origin-Resource-Policy`) with a unit test.
+3. Make the `Server` banner finding a *medium* instead of *info* when a version number is shown, and update the test.
+4. Add a cookie lifetime rule: flag session cookies that last longer than 30 days.
+
 ## 1. What Module 1 does
 
 - Serves a FastAPI app with an info endpoint, a health check and a URL validation endpoint.
@@ -29,7 +138,7 @@ webGuardian is a learning project for building a modular website security assess
 - Rejects: embedded credentials, fragments, unsupported schemes, malformed or numeric-looking domains, `localhost`/`.local`/`.internal` names, and private, loopback or other non-public IP addresses (IPv4 and IPv6).
 - Generates interactive Swagger documentation automatically.
 - Includes a simple **browser page** (`/ui/`) that shows how a web page, the API and the rules work together.
-- Ships with 64 automated tests.
+- Ships with 100+ automated tests.
 
 ## 2. Project structure
 
@@ -42,14 +151,21 @@ webGuardian/
 │   ├── static/                  # the FRONTEND (what the browser shows)
 │   │   ├── index.html           #   the page skeleton: text, boxes, buttons
 │   │   ├── style.css            #   the look: colours and layout
-│   │   └── app.js               #   the behaviour: calls the API, shows answers
+│   │   ├── app.js               #   Module 1 tab: calls the validator, shows answers
+│   │   └── scan.js              #   Scanner tab: runs scans, draws the report
+│   ├── config.py ratelimit.py   # settings (lab mode) and scan rate limit
+│   ├── scanner/                 # Modules 2-4: network, tls_check, header_check, cookie_check, service, models
 │   └── security/
 │       ├── __init__.py
 │       └── url_validator.py     # URL safety rules
+├── lab/                         # practice servers + throw-away certificates
 ├── tests/
 │   ├── test_url_validator.py    # validator unit tests
 │   ├── test_api.py              # endpoint tests
-│   └── test_frontend.py         # browser page tests
+│   ├── test_frontend.py         # browser page tests
+│   ├── test_scanner_analyzers.py  # judging facts (no network)
+│   ├── test_scanner_safety.py   # SSRF defences
+│   └── test_scan_api.py         # real scans of the practice servers
 ├── .gitattributes               # consistent line endings (Windows + Linux)
 ├── .gitignore
 ├── pytest.ini                   # lets `pytest` find the app package
@@ -205,14 +321,14 @@ pytest -v
 Expected ending:
 
 ```text
-64 passed
+102 passed
 ```
 
 `python -m pytest -v` works too. The suite covers accepted URLs, rejected URLs (including disguised IP tricks such as `http://0x7f.0.0.1`), every endpoint, and the browser page. One test sends every example button on the page to the real API, so the examples students see are always correct.
 
 ## 7. How it is built
 
-1. **API layer** — `app/main.py` defines three routes: `GET /`, `GET /health` and `POST /api/v1/validate`.
+1. **API layer** — `app/main.py` defines the routes: `GET /`, `GET /health`, `GET /api/v1/config`, `POST /api/v1/validate` and the four `POST /api/v1/scan…` routes.
 2. **Models** — `app/schemas.py` describes the JSON shapes with Pydantic. The request model calls the URL validator, so a bad URL is rejected with HTTP 422 before the endpoint code runs.
 3. **Security logic** — `app/security/url_validator.py` holds the rules, separate from the API so it is reusable and easy to test. Checks run in order: input cleaning (length, whitespace, control characters) → URL structure (scheme, credentials, fragment, port) → blocked host names → IP-address check *or* domain-name check.
 4. **Tests** — pytest verifies the validator directly and the API through FastAPI's `TestClient`.
@@ -222,7 +338,7 @@ Expected ending:
 This is an educational first module, not a production scanner.
 
 - Passing validation does **not** prove a website is safe.
-- Module 1 makes no outbound network requests.
+- Module 1 makes no outbound network requests. The scanner (Modules 2–4) does, so it has its own defences (see the scanner section).
 - A normal-looking domain can still resolve to a private IP. DNS resolution and destination-address checks must be done immediately before any future connection.
 - Redirects, DNS rebinding, proxies and other server-side request forgery (SSRF) risks must be handled in the scanner before network access is enabled.
 - The server binds to `127.0.0.1`, so only your own computer can reach it. Do not expose this development server to the internet.
@@ -248,10 +364,10 @@ Only assess websites you own or have explicit written permission to test.
 | Module | Planned functionality |
 |---|---|
 | **1 — Complete** | API foundation and URL validation |
-| 2 | HTTPS and SSL/TLS certificate inspection |
-| 3 | HTTP security-header assessment |
-| 4 | Cookie security and information-disclosure checks |
-| 5 | Risk scoring, SQLite scan history and reports |
+| **2 — Complete** | HTTPS and SSL/TLS certificate inspection |
+| **3 — Complete** | HTTP security-header assessment |
+| **4 — Complete** | Cookie security and information-disclosure checks |
+| 5 | SQLite scan history and downloadable reports (a basic score, grade and JSON download already exist) |
 | 6 | Browser-based dashboard (a simple first page already exists at `/ui/`) |
 | 7 | Controlled active testing against authorized targets |
 | 8 | Integration, test coverage and final documentation |

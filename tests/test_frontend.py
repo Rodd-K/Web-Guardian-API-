@@ -68,3 +68,35 @@ def test_javascript_never_uses_innerhtml():
     code_without_comments = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
     code_without_comments = re.sub(r"//.*", "", code_without_comments)
     assert "innerHTML" not in code_without_comments
+
+
+def test_scan_js_never_uses_innerhtml():
+    """A scanned server controls header values and cookie names, so we must never render them as HTML."""
+    code = (STATIC / "scan.js").read_text(encoding="utf-8")
+    stripped = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
+    stripped = re.sub(r"//.*", "", stripped)
+    for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert banned not in stripped
+
+
+def test_scan_page_pieces_are_present_and_connected():
+    page = client.get("/ui/").text
+    for needed in ("scan-form", "scan-confirm", 'src="scan.js"', 'src="app.js"', "panel-scan", "panel-validate"):
+        assert needed in page
+    assert client.get("/ui/scan.js").status_code == 200
+    # every element id that scan.js looks up must exist in the HTML
+    js = (STATIC / "scan.js").read_text(encoding="utf-8")
+    for element_id in re.findall(r'getElementById\("([^"]+)"\)', js):
+        assert f'id="{element_id}"' in page, element_id
+
+
+def test_scan_lessons_match_real_api_messages():
+    """The page's explanations are keyed by the API's exact message text."""
+    js = (STATIC / "scan.js").read_text(encoding="utf-8")
+    from app.schemas import ScanRequest
+    import pydantic
+    try:
+        ScanRequest(url="https://example.com")
+    except pydantic.ValidationError as error:
+        message = error.errors()[0]["msg"].replace("Value error, ", "")
+    assert message in js

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  webGuardian - URL checker page  (the FRONTEND)
+  webGuardian - Scanner + URL checker page  (the FRONTEND)
 
   HOW THE THREE FILES FIT TOGETHER
     index.html  = the SKELETON : what is on the page (text, boxes, buttons)
@@ -11,28 +11,93 @@
   BACKEND, written in Python) and shows whatever the API answers.
   Frontend = what you see.   Backend = where the rules live.
 
+  The page has TWO tabs, each with its own JavaScript file:
+    "Security scan"      -> scan.js  (Modules 2, 3, 4: SSL/TLS, headers, cookies)
+    "URL checker"        -> app.js   (Module 1: is this address a safe target?)
+
   Open this page at   http://127.0.0.1:8000/ui/   while the server is running.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>webGuardian URL Checker</title>
+  <title>webGuardian Security Scanner</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <header class="top">
   <div>
-    <h1>webGuardian <span class="thin">URL checker</span></h1>
-    <p class="sub">Type a website address. The page asks the API if it is a safe target to assess.
-       <strong>No website is contacted.</strong></p>
+    <h1>webGuardian <span class="thin">security scanner</span></h1>
+    <p class="sub">Check a website's SSL/TLS, security headers and cookies. Only scan sites you own or
+       have written permission to test.</p>
   </div>
   <!-- Filled in by app.js: calls GET /health to see if the API is running -->
   <div id="api-status" class="pill pill-wait" role="status">Checking API...</div>
 </header>
 
+<!-- TABS: scan.js / app.js do not need to know about each other; this tiny script at the bottom switches panels. -->
+<nav class="tabs" role="tablist" aria-label="Tools">
+  <button type="button" role="tab" id="tab-scan" class="tab active" aria-selected="true" aria-controls="panel-scan" data-panel="panel-scan">Security scan</button>
+  <button type="button" role="tab" id="tab-validate" class="tab" aria-selected="false" aria-controls="panel-validate" data-panel="panel-validate">URL checker (Module 1)</button>
+</nav>
+
 <main>
+
+<!-- ############ TAB 1: SECURITY SCAN (Modules 2, 3, 4) ############ -->
+<div id="panel-scan" role="tabpanel" aria-labelledby="tab-scan">
+
+  <section class="card" aria-labelledby="scan-title">
+    <h2 id="scan-title">Scan a website</h2>
+    <p class="hint">Three modules look at what a website <em>already tells every visitor</em>. The scanner sends
+       one ordinary page request per redirect &mdash; it never logs in, never submits data, never attacks.</p>
+
+    <ul class="modules">
+      <li><strong>Module 2 &middot; SSL/TLS</strong><small>Is the padlock real? Certificate, expiry, protocol, cipher.</small></li>
+      <li><strong>Module 3 &middot; Security headers</strong><small>Instructions that switch on browser protections.</small></li>
+      <li><strong>Module 4 &middot; Cookies</strong><small>Are session cookies locked down? Does the server leak its software?</small></li>
+    </ul>
+
+    <form id="scan-form" autocomplete="off" novalidate>
+      <label for="scan-url">Website address</label>
+      <div class="row">
+        <input id="scan-url" type="text" inputmode="url" spellcheck="false" placeholder="https://your-own-site.com" maxlength="2100">
+        <button type="submit" id="scan-btn">Run scan</button>
+      </div>
+
+      <fieldset class="checks">
+        <legend>What to check</legend>
+        <label><input type="checkbox" name="check" value="tls" checked> SSL/TLS</label>
+        <label><input type="checkbox" name="check" value="headers" checked> Security headers</label>
+        <label><input type="checkbox" name="check" value="cookies" checked> Cookies &amp; disclosure</label>
+      </fieldset>
+
+      <label class="permission">
+        <input type="checkbox" id="scan-confirm">
+        <span>I own this website, or I have <strong>written permission</strong> to test it.</span>
+      </label>
+    </form>
+
+    <!-- Shown by scan.js only when the server runs in lab mode (see README). -->
+    <div id="lab-box" class="lab-box" hidden>
+      <h3>Practice targets <span class="tag">lab mode</span></h3>
+      <p class="hint">Start them with <code>python -m lab.practice_server</code>. They run only on your own computer.</p>
+      <div id="lab-buttons" class="examples"></div>
+    </div>
+  </section>
+
+  <div id="scan-status" class="scan-status" role="status" aria-live="polite" hidden></div>
+  <div id="scan-output" aria-live="polite"></div>
+
+  <section class="card" aria-labelledby="scan-hist-title">
+    <h2 id="scan-hist-title">Scans this session</h2>
+    <p class="hint">Click one to show its report again. Kept only in this tab; refresh and it is gone.</p>
+    <ul id="scan-history" class="history"><li class="empty">No scans yet.</li></ul>
+  </section>
+</div>
+
+<!-- ############ TAB 2: URL CHECKER (Module 1) ############ -->
+<div id="panel-validate" role="tabpanel" aria-labelledby="tab-validate" hidden>
 
   <!-- ===== 1. THE JOURNEY OF ONE CLICK ===== -->
   <section class="card" aria-labelledby="journey-title">
@@ -146,14 +211,30 @@ if (response.ok) {            // status 200
     <ul id="history" class="history"><li class="empty">No checks yet.</li></ul>
   </section>
 
+</div><!-- /panel-validate -->
+
 </main>
 
 <footer>
-  <p>Learning project &middot; Module 1 &middot; Only assess websites you own or have written permission to test.
+  <p>Learning project &middot; Modules 1&ndash;4 &middot; Only assess websites you own or have written permission to test.
      &middot; <a href="/docs">API docs (Swagger)</a></p>
 </footer>
 
 <!-- The script goes last so every element above already exists when it runs. -->
-<script src="app.js"></script>
+<script src="app.js"></script>   <!-- Module 1: URL checker -->
+<script src="scan.js"></script>  <!-- Modules 2-4: scanner -->
+<script>
+  // Tab switching: show one panel, hide the other.
+  document.querySelectorAll(".tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      document.querySelectorAll(".tab").forEach(function (t) {
+        const on = t === tab;
+        t.classList.toggle("active", on);
+        t.setAttribute("aria-selected", String(on));
+        document.getElementById(t.dataset.panel).hidden = !on;
+      });
+    });
+  });
+</script>
 </body>
 </html>
