@@ -144,6 +144,23 @@ class DisclosureReport(ModuleReport):
 
 
 # ------------------------------------------------------------------ whole scan
+# ---------------------------------------------------------------- Module 7: active testing
+class RequestRecord(BaseModel):
+    """One request webGuardian sent to the target. The full list is shown so nothing is hidden."""
+
+    method: str
+    path: str
+    status: int | None = None
+    note: str | None = None
+
+
+class ActiveReport(ModuleReport):
+    origin: str = ""
+    requests_made: int = 0
+    requests: list[RequestRecord] = []
+    stopped_early: str | None = Field(default=None, description="Why the run ended before all checks were done, if it did.")
+
+
 class RedirectHop(BaseModel):
     url: str
     status: int
@@ -151,6 +168,7 @@ class RedirectHop(BaseModel):
 
 
 class ScanResponse(BaseModel):
+    scan_id: int | None = Field(None, description="Id in the scan history (Module 5), or null if the scan was not saved.")
     url: str
     host: str
     scanned_at: str
@@ -162,6 +180,7 @@ class ScanResponse(BaseModel):
     headers: HeadersReport | None = None
     cookies: CookiesReport | None = None
     disclosure: DisclosureReport | None = None
+    active: ActiveReport | None = None
     overall_score: int | None = None
     overall_grade: str = "N/A"
     summary: dict[str, int] = Field(default_factory=dict, description="Number of findings per severity.")

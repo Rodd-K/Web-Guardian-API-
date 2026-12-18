@@ -331,3 +331,77 @@ def fetch_with_redirects(url: str, settings: Settings) -> FetchResult:
 
 def _shorten(url: str, limit: int = 80) -> str:
     return url if len(url) <= limit else url[: limit - 3] + "..."
+
+
+# ------------------------------------------------------------- Module 7: probes
+ACTIVE_USER_AGENT = "webGuardian-active/0.7 (authorized security assessment)"
+
+
+def request_once(scheme: str, host: str, port: int, method: str, path: str, addresses: list[str], settings: Settings,
+                 deadline: float, extra_headers: dict[str, str] | None = None, max_body: int = 2048) -> tuple[Hop, bytes]:
+    """Send ONE request with the given method and read the headers plus at most `max_body` bytes.
+
+    Used only by Module 7 and by ownership verification. Everything that goes into the request comes from
+    our own fixed lists, never from the user, and we still refuse CR/LF characters ("header injection").
+    """
+    if method not in ("GET", "HEAD", "OPTIONS", "TRACE"):
+        raise ValueError("Only harmless methods are allowed.")
+    path = quote(path, safe="/?&=%:@!$'()*+,;~-._[]")
+    for text in [path, *(extra_headers or {}).keys(), *(extra_headers or {}).values()]:
+        if "\r" in text or "\n" in text:
+            raise ValueError("Line breaks are not allowed in a request.")
+
+    sock = connect_pinned(addresses, port, settings)
+    try:
+        if scheme == "https":
+            try:
+                sock = client_context().wrap_socket(sock, server_hostname=sni_name(host))
+            except (ssl.SSLError, OSError) as exc:
+                raise ScanConnectionError(f"TLS handshake failed: {describe_ssl_error(exc)}") from exc
+
+        host_header = f"[{host}]" if ":" in host else host
+        if port != DEFAULT_PORTS[scheme]:
+            host_header += f":{port}"
+        lines = [f"{method} {path} HTTP/1.1", f"Host: {host_header}", f"User-Agent: {ACTIVE_USER_AGENT}", "Accept: */*",
+                 "Accept-Encoding: identity", "Connection: close", *(f"{k}: {v}" for k, v in (extra_headers or {}).items())]
+        try:
+            sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))
+            head, body = _read_response(sock, settings, deadline, 0 if method in ("HEAD", "OPTIONS") else max_body)
+        except OSError as exc:
+            raise ScanConnectionError(f"Problem talking to the server: {describe_os_error(exc)}") from exc
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    return _parse_head(head, f"{scheme}://{host_header}{path}", scheme, host, port), body
+
+
+def _read_response(sock: socket.socket, settings: Settings, deadline: float, max_body: int) -> tuple[bytes, bytes]:
+    """Headers (as _read_head) plus up to max_body bytes of the body. A slow body just ends the read."""
+    buffer = b""
+    while b"\r\n\r\n" not in buffer:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ScanConnectionError("The server was too slow to answer.")
+        sock.settimeout(min(settings.read_timeout, remaining))
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        buffer += chunk
+        if len(buffer) > MAX_HEADER_BYTES:
+            raise ScanConnectionError("The response headers were unreasonably large.")
+    head, _, body = buffer.partition(b"\r\n\r\n")
+    while len(body) < max_body:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        sock.settimeout(min(settings.read_timeout, remaining))
+        try:
+            chunk = sock.recv(4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        body += chunk
+    return head, body[:max_body]

@@ -66,6 +66,20 @@ def run_scan(url: str, checks: list[str], settings: Settings) -> ScanResponse:
     return response
 
 
+def run_active_scan(url: str, settings: Settings, sleep=time.sleep) -> ScanResponse:
+    """Module 7. The CALLER must already have checked ownership (verification.require_verified)."""
+    from app.scanner import active_check
+
+    started = time.perf_counter()
+    _, host, _, _ = split_url(url)
+    response = ScanResponse(url=url, host=host, scanned_at=datetime.now(timezone.utc).isoformat(),
+                            duration_ms=0, lab_mode=settings.lab_mode, checks=["active"])
+    response.active = active_check.run_active(url, settings, sleep)   # may raise TargetRefused
+    _summarise(response)
+    response.duration_ms = int((time.perf_counter() - started) * 1000)
+    return response
+
+
 def _page_modules(response: ScanResponse, fetch: FetchResult, checks: list[str]) -> None:
     final = fetch.final
     if final is None:
@@ -119,7 +133,7 @@ def _redirect_findings(start_scheme: str, fetch: FetchResult) -> list[Finding]:
 
 
 def _summarise(response: ScanResponse) -> None:
-    modules = [response.tls, response.headers, response.cookies, response.disclosure]
+    modules = [response.tls, response.headers, response.cookies, response.disclosure, response.active]
     findings: list[Finding] = []
     completed = False
     for module in modules:

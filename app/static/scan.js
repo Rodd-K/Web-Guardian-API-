@@ -134,6 +134,7 @@ async function runScan(url) {
     if (response.ok) {
       renderReport(data, payload, response.status);
       addScanHistory(data, payload);
+      document.dispatchEvent(new CustomEvent("webguardian:scan-saved"));   // dashboard.js listens for this
     } else {
       const reason = scanReason(data);
       showScanProblem(
@@ -185,6 +186,7 @@ function renderReport(data, payload, status) {
     data.tls ? tlsCard(data.tls) : null,
     data.headers ? headersCard(data.headers) : null,
     data.cookies ? cookiesCard(data.cookies, data.disclosure) : null,
+    data.active ? activeCard(data.active) : null,
     findingsCard(findings),
     behindTheScenes(payload, status, data));
   scanOutput.firstChild.scrollIntoView({ behavior: reduceMotionScan() ? "auto" : "smooth", block: "start" });
@@ -196,7 +198,7 @@ function reduceMotionScan() {
 
 function collectFindings(data) {
   const all = [];
-  for (const key of ["tls", "headers", "cookies", "disclosure"]) {
+  for (const key of ["tls", "headers", "cookies", "disclosure", "active"]) {
     if (data[key] && !data[key].error) all.push(...data[key].findings);
   }
   return all.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
@@ -221,8 +223,17 @@ function heroCard(data) {
       h("p", { class: "hint" }, "Scanned " + data.scanned_at.slice(0, 19).replace("T", " ") + " UTC in " + data.duration_ms + " ms" +
          (data.lab_mode ? "  -  lab mode" : "")),
       h("div", { class: "chips" }, chips),
+      data.scan_id ? h("p", { class: "saved" }, "Saved as scan #" + data.scan_id + "   ", exportLinks(data.scan_id)) : null,
       data.notes.length ? h("ul", { class: "notes" }, data.notes.map(n => h("li", null, n))) : null,
       redirectStrip(data.redirect_chain)));
+}
+
+/* ----- download links for a SAVED scan (Module 5 builds these files on the server) ----- */
+function exportLinks(scanId) {
+  const base = "/api/v1/history/" + scanId + "/export?format=";
+  return h("span", { class: "export-links" },
+    "Download: ",
+    ["html", "csv", "json"].map(fmt => h("a", { href: base + fmt, download: "" }, fmt.toUpperCase())));
 }
 
 /* ----- "http://a -> 301 -> https://a -> 200" strip ----- */
@@ -235,6 +246,24 @@ function redirectStrip(chain) {
       h("span", { class: "code-status" }, hop.status), " ", h("span", { class: "hop-url" }, hop.url)));
   });
   return h("div", { class: "redirects" }, h("strong", null, "Path followed: "), parts);
+}
+
+/* ----- Module 7 card: what the active scan asked, and what came back (used by scan.js and active.js) ----- */
+function activeCard(active) {
+  if (active.error) return errorCard("Module 7 · Active testing", active.error);
+  const rows = active.requests.map(q => h("tr", null,
+    h("td", null, q.method), h("td", { class: "value" }, q.path),
+    h("td", null, q.status === null ? "-" : q.status), h("td", null, q.note || "")));
+  return sectionCard("Module 7 · Active testing",
+    "Every request webGuardian sent to " + active.origin + ". Nothing is hidden, and file contents are never kept.",
+    h("div", { class: "module-head" }, h("span", { class: "module-name" }, active.requests_made + " requests"),
+      h("span", { class: "mini-grade grade-" + active.grade }, active.grade)),
+    active.stopped_early ? h("p", { class: "empty-note" }, "Ended early: " + active.stopped_early) : null,
+    h("details", { class: "passed" }, h("summary", null, "Show the requests"),
+      h("div", { class: "scroll" }, h("table", { class: "grid" },
+        h("caption", { class: "sr-only" }, "Requests sent"),
+        h("thead", null, h("tr", null, ["Method", "Path", "Status", "Note"].map(t => h("th", null, t)))),
+        h("tbody", null, rows)))));
 }
 
 /* ----- Module 2 card ----- */
@@ -418,9 +447,11 @@ function behindTheScenes(payload, status, data) {
 
   return h("section", { class: "card" },
     h("h2", null, "Behind the scenes"),
-    h("p", { class: "hint" }, "The real conversation between this page and the API."),
-    h("h3", null, "The request ", h("span", { class: "tag" }, "page → API")),
-    h("pre", { class: "code" }, "POST " + SCAN_PATH + "\nContent-Type: application/json\n\n" + JSON.stringify(payload, null, 2)),
+    h("p", { class: "hint" }, payload
+      ? "The real conversation between this page and the API."
+      : "This report was read back from the scan history database (GET /api/v1/history/" + data.scan_id + ")."),
+    payload ? h("h3", null, "The request ", h("span", { class: "tag" }, "page → API")) : null,
+    payload ? h("pre", { class: "code" }, "POST " + SCAN_PATH + "\nContent-Type: application/json\n\n" + JSON.stringify(payload, null, 2)) : null,
     h("h3", null, "The response ", h("span", { class: "tag" }, "API → page")),
     h("pre", { class: "code" }, clip("HTTP " + status + "\n\n" + json, 3000)),
     status === 200 ? download : null);

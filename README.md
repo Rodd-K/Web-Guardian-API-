@@ -1,16 +1,19 @@
 # webGuardian — Website Security Assessment API
 
-**Current release:** Modules 1–4 — URL validation, SSL/TLS checks, security headers, cookies and information disclosure  
+**Current release:** Modules 1–7 plus the first part of Module 8 — URL validation, SSL/TLS, security headers, cookies, SQLite scan history with exports, a browser dashboard, controlled active testing, and **API keys so other people's systems can use it**  
 **Difficulty:** Intermediate · **Language:** Python 3.10+ · **Framework:** FastAPI  
 **Works on:** Windows, Ubuntu/Linux, macOS
 
 webGuardian is a learning project for building a modular website security assessment platform that will inspect a site's security configuration, report findings and suggest fixes.
 
-> **What it does now:** Module 1 validates URLs. Modules 2–4 add a **passive scanner**: it makes ordinary page requests (one per redirect) and reports on the site's SSL/TLS certificate, security headers and cookies, with a score, a grade and how-to-fix advice. It never logs in, submits forms or attacks. **Only scan sites you own or have written permission to test.**
+> **What it does now:** Module 1 validates URLs. Modules 2–4 add a **passive scanner**: it makes ordinary page requests (one per redirect) and reports on the site's SSL/TLS certificate, security headers and cookies, with a score, a grade and how-to-fix advice. It never logs in, submits forms or attacks. **Modules 5–6 remember every scan in a SQLite database and show the history, charts, comparisons and downloads in the browser.** **Module 7 adds controlled active testing, which only runs on a site whose ownership you prove first.** **Only scan sites you own or have written permission to test.**
 
 ## Contents
 
-0. [**NEW: Modules 2–4, the scanner**](#modules-24-the-scanner)
+0. [**Module 8: API keys (letting others integrate)**](#module-8-api-keys-letting-others-integrate)
+0. [Module 7: controlled active testing](#module-7-controlled-active-testing)
+0. [Modules 5–6: history and dashboard](#modules-56-history-and-dashboard)
+0. [Modules 2–4, the scanner](#modules-24-the-scanner)
 1. [What Module 1 does](#1-what-module-1-does)
 2. [Project structure](#2-project-structure)
 3. [Setup](#3-setup)
@@ -22,6 +25,193 @@ webGuardian is a learning project for building a modular website security assess
 9. [Practice tasks](#9-practice-tasks)
 10. [Roadmap](#10-roadmap)
 11. [Troubleshooting](#11-troubleshooting)
+
+## Module 8: API keys (letting others integrate)
+
+Until now webGuardian trusted whoever could reach it. That is fine on your laptop and unsafe anywhere else. Module 8 adds **API keys**, so a company can call webGuardian from *its own* security tools without ever seeing another company's data.
+
+### What a key does
+
+| Question | Answer |
+|---|---|
+| **Who?** | Each key is one customer. Their saved scans, ownership proofs and audit log are private to that key. |
+| **What?** | Each key has *scopes*: `scan` (passive scans), `history` (saved scans, compare, export, dashboard), `active` (ownership proof, active testing, audit log). Missing scope gives HTTP 403. |
+| **How much?** | The rate limits are counted **per key**, so one busy customer cannot block the others. |
+| **How safe?** | The key is 256 random bits. Only its SHA-256 **hash** is stored, so a leaked database does not leak keys. It is shown **once**. A key can be revoked instantly. Repeated wrong keys from one address are slowed down (429). |
+
+### Turn it on (it is OFF by default)
+
+```
+# Ubuntu / macOS                              # Windows PowerShell
+export WEBGUARDIAN_AUTH=1                     $env:WEBGUARDIAN_AUTH = "1"
+export WEBGUARDIAN_ADMIN_KEY="a-long-secret"  $env:WEBGUARDIAN_ADMIN_KEY = "a-long-secret"
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+### Make keys for customers
+
+Command line (needs only file access to the server):
+```
+python -m app.keys create "Acme SOC" --scopes scan,history,active
+python -m app.keys list
+python -m app.keys revoke 1
+```
+Or over HTTP with the administrator key (`X-Admin-Key`):
+```
+curl -X POST http://127.0.0.1:8000/api/v1/admin/keys -H "X-Admin-Key: a-long-secret" \
+     -H "Content-Type: application/json" -d '{"name":"Acme SOC","scopes":["scan","history"]}'
+```
+`GET /api/v1/admin/keys` lists keys (never secrets). `DELETE /api/v1/admin/keys/{id}` revokes one. Give the customer the key **once**, over a safe channel.
+
+### How a customer uses it
+
+```
+curl -X POST http://your-server/api/v1/scan -H "X-API-Key: wg_..." -H "Content-Type: application/json" \
+     -d '{"url":"https://their-own-site.com","confirm_authorized":true}'
+```
+`Authorization: Bearer wg_...` works too. In Python: `requests.post(url, headers={"X-API-Key": key}, json=...)`. Swagger (`/docs`) has an **Authorize** button for the key. In the browser UI a key box appears at the top when auth is on.
+
+| Status | Meaning |
+|---|---|
+| 401 | Missing, wrong or revoked key |
+| 403 | The key lacks the scope this endpoint needs, or the site is not verified (Module 7) |
+| 404 | That scan does not exist **for your key** (other customers' scans look the same) |
+| 429 | Slow down (per-key limit, or too many wrong keys) |
+
+### Before you put it on the internet
+1. Use **HTTPS** (a reverse proxy such as Caddy or nginx). A key sent over plain HTTP can be read on the way.
+2. Keep `WEBGUARDIAN_ADMIN_KEY` secret and long. Never turn on `WEBGUARDIAN_LAB_MODE` in production.
+3. Back up `data/webguardian.db` (it holds the keys' hashes and every customer's history).
+4. SQLite and the in-memory rate limiter suit **one server process**. For many customers move to PostgreSQL and a shared limiter (for example Redis).
+5. Each customer must still have permission to scan the sites they submit. Active scans enforce this technically; passive scans rely on the `confirm_authorized` promise and your terms of use.
+
+Older databases are upgraded automatically; their scans belong to the owner `local`.
+
+### Practice tasks for Module 8
+1. Create two keys, scan with one, then try to read that scan with the other. Which status code do you get, and why 404 and not 403?
+2. Create a key with only `history`. Which endpoints refuse it?
+3. Revoke a key while it is in use. How fast does it stop working?
+4. Add a per-key limit stored in the `api_keys` table (a `rate_limit` column) instead of the global one.
+
+---
+
+## Module 7: controlled active testing
+
+Modules 2–6 are **passive**: they read what a site already shows every visitor. Module 7 is **active**: it sends a few extra requests the owner did not ask for ("is `/.env` readable?"). That is only acceptable on a website you control, so webGuardian makes you **prove ownership first**.
+
+### The three steps
+
+1. **Get a token** &mdash; `POST /api/v1/verify/challenge` returns a long random secret.
+2. **Publish it** on your site in a plain text file at `/.well-known/webguardian-verify.txt`, then call `POST /api/v1/verify/check`. webGuardian fetches the file (no redirects) and compares the token. Verification is per `host:port` and lasts 24 hours.
+3. **Run the scan** &mdash; `POST /api/v1/active-scan`. Without step 2 it answers **HTTP 403**.
+
+All three need `"confirm_authorized": true`. In the browser use the **Active testing (Module 7)** tab. `GET /api/v1/audit` lists every token request, verification and scan.
+
+### What it checks (a fixed list, no user-supplied paths)
+
+| Check | Examples |
+|---|---|
+| Exposed files | `/.git/HEAD`, `/.env`, `/backup.zip`, `/backup.sql`, `/phpinfo.php`, `/server-status`, `/actuator/env`, `/.DS_Store` |
+| Directory listing | `/`, `/uploads/`, `/images/`, `/static/`, `/backup/` ... |
+| Error pages | stack traces, server version banners |
+| HTTP methods | `OPTIONS` Allow list (PUT/DELETE/PATCH), `TRACE` enabled |
+| CORS | does the site trust an invented origin, or `null`? |
+| security.txt | is there a place to report problems? |
+
+A file counts as exposed only when its first bytes look like the real thing (so a friendly "page not found" with status 200 is not a false alarm). Findings say **that** the file answered, never **what it contains**.
+
+### How it stays non-destructive
+
+- Methods allowed: `GET`, `HEAD`, `OPTIONS`, `TRACE`. Never `POST`, `PUT` or `DELETE`.
+- No attack payloads, no password guessing, no redirects followed, same SSRF protections as the passive scanner.
+- At most 40 requests, 0.25 s between them, stop after three `429/503` answers, 3 active scans per minute per client.
+- Every request is listed in the report, and every action is written to the audit log.
+
+Settings (environment variables): `WEBGUARDIAN_ACTIVE_DELAY`, `WEBGUARDIAN_ACTIVE_MAX_REQUESTS`, `WEBGUARDIAN_ACTIVE_RATE_LIMIT`, `WEBGUARDIAN_VERIFY_TTL_HOURS`.
+
+### Practise safely (lab mode)
+
+The practice sites now leak things **on purpose** (all fake): the weak site has a fake `.git`, `.env`, a directory listing, stack traces, PUT/DELETE/TRACE and a CORS mistake; the strong site is clean.
+
+```
+# Terminal 1 (Ubuntu: export ... ; Windows PowerShell: $env:NAME="1")
+export WEBGUARDIAN_LAB_MODE=1
+python -m lab.practice_server          # prints where the ownership file goes
+
+# Terminal 2
+export WEBGUARDIAN_LAB_MODE=1
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000/ui/`, choose the **Active testing** tab, press **Weak practice site**, **Get my token**, then save the token as `lab/webroot/.well-known/webguardian-verify.txt` (the folder already exists). Press **Check my file**, then **Run active scan**. Delete the file and try the scan on the strong site to see the 403.
+
+### Ethics
+Never run Module 7 against a site you do not control, even "just to look". Verification proves you control the site; it does not make testing a third party's server legal. The **active** tag in the dashboard history reminds you that an active-only grade is not comparable with a passive grade.
+
+### Practice tasks for Module 7
+1. Add `/.htpasswd` to `FILE_PROBES` with its signature and a test.
+2. Make the weak lab site pass the directory-listing check and re-scan; use Compare to see "fixed".
+3. Change the verification lifetime to 1 minute and watch the scan become 403.
+
+---
+
+## Modules 5–6: history and dashboard
+
+### Module 5: remembering scans (SQLite)
+
+Until now every scan vanished when you closed the page. Now each scan is **saved automatically** in a SQLite database (one ordinary file, `data/webguardian.db`, created on first use). Restart the server and the history is still there.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/history?host=&limit=&offset=` | Saved scans, newest first (light summaries) |
+| `GET /api/v1/history/{id}` | One saved report, exactly as it was |
+| `GET /api/v1/history/{id}/export?format=html\|csv\|json` | Download a report (HTML is a printable standalone page) |
+| `DELETE /api/v1/history/{id}` | Remove a scan |
+| `GET /api/v1/history/compare?a=&b=` | What got better or worse between two scans of the same site |
+| `GET /api/v1/history/trend?host=` | Score of each scan of one site, oldest first |
+| `GET /api/v1/dashboard` | Totals, grade counts, one row per site, most common problems |
+
+A scan request accepts `"save": false` to skip saving. Every scan response now has a `scan_id` (or `null`).
+
+Settings (environment variables): `WEBGUARDIAN_DB` (database file path) and `WEBGUARDIAN_HISTORY_MAX` (how many scans to keep; the oldest are deleted first, default 500).
+
+**Comparing scans.** Each change is labelled *fixed*, *better*, *worse*, *new*, *newly checked* or *not checked this time*. A problem that simply disappears counts as *fixed* **only if** the newer scan really ran that module and it finished; otherwise it is *not checked*. This is why failed modules are recorded in the database.
+
+**How the code is organised**
+
+```text
+app/storage/db.py          every SQL statement (parameterised: values are never pasted into SQL)
+app/storage/analytics.py   compare two scans, build the dashboard numbers (pure functions)
+app/reports.py             JSON / CSV / HTML exports
+```
+
+**Two safety lessons built in**
+
+1. **SQL injection** is impossible because every query uses `?` placeholders. A test tries `x' OR '1'='1` and `'; DROP TABLE scans; --` as a website name and proves they are just text.
+2. **Reports contain text chosen by the scanned server** (header values, cookie names). In the HTML report everything goes through `html.escape()` and the file is served with a Content-Security-Policy that forbids scripts. In the CSV, cells beginning with `=`, `+`, `-` or `@` get an apostrophe in front so Excel and Sheets cannot run them as formulas ("CSV injection"). Cookie **values** are never stored at all.
+
+If the database cannot be opened, the scan still completes and says "could not be saved to the history"; the history endpoints answer HTTP 503.
+
+### Module 6: the dashboard
+
+Open `http://127.0.0.1:8000/ui/` and click the **Dashboard** tab:
+
+- **Stat tiles** – scans saved, websites, average score, latest grade.
+- **Grades so far** – a bar for each grade A to F and N/A.
+- **Score over time** – a line chart (drawn as SVG) for the website you pick; hover a dot for details.
+- **Your websites** – latest grade and whether the score went up or down since the previous scan.
+- **Most common problems** – the issues that appear in the most scans: fix these first.
+- **Scan history** – view a saved report, download it as HTML/CSV/JSON, delete it, or tick two scans and press **Compare**.
+
+The page is `app/static/dashboard.js`. It only *draws* numbers the API already worked out, and it reuses the report drawing code from `scan.js` when you press **View**.
+
+### Practice tasks for Modules 5–6
+
+1. Scan the weak and strong practice sites, then compare them. Which fixes give the most points?
+2. Add `X-Content-Type-Options: nosniff` to the weak practice server, restart it, scan again and compare with the earlier scan.
+3. Add a `GET /api/v1/history/stats` endpoint that returns the number of scans per day (write the SQL in `db.py` with `GROUP BY substr(scanned_at, 1, 10)`).
+4. Add a "Worst grade" tile to the dashboard.
+5. Open `data/webguardian.db` with the `sqlite3` command or *DB Browser for SQLite* and run `SELECT host, overall_grade FROM scans;`
 
 ## Modules 2–4: the scanner
 
@@ -138,7 +328,7 @@ Each module is split into "collect facts" (network) and "judge facts" (a pure fu
 - Rejects: embedded credentials, fragments, unsupported schemes, malformed or numeric-looking domains, `localhost`/`.local`/`.internal` names, and private, loopback or other non-public IP addresses (IPv4 and IPv6).
 - Generates interactive Swagger documentation automatically.
 - Includes a simple **browser page** (`/ui/`) that shows how a web page, the API and the rules work together.
-- Ships with 100+ automated tests.
+- Ships with 190 automated tests.
 
 ## 2. Project structure
 
@@ -152,8 +342,11 @@ webGuardian/
 │   │   ├── index.html           #   the page skeleton: text, boxes, buttons
 │   │   ├── style.css            #   the look: colours and layout
 │   │   ├── app.js               #   Module 1 tab: calls the validator, shows answers
-│   │   └── scan.js              #   Scanner tab: runs scans, draws the report
-│   ├── config.py ratelimit.py   # settings (lab mode) and scan rate limit
+│   │   ├── scan.js              #   Scanner tab: runs scans, draws the report
+│   │   └── dashboard.js         #   Dashboard tab: history, charts, compare, export
+│   ├── config.py ratelimit.py   # settings (lab mode, database) and scan rate limit
+│   ├── reports.py               # Module 5: JSON/CSV/HTML exports
+│   ├── storage/                 # Module 5: db.py (SQLite) and analytics.py (compare, dashboard)
 │   ├── scanner/                 # Modules 2-4: network, tls_check, header_check, cookie_check, service, models
 │   └── security/
 │       ├── __init__.py
@@ -165,7 +358,9 @@ webGuardian/
 │   ├── test_frontend.py         # browser page tests
 │   ├── test_scanner_analyzers.py  # judging facts (no network)
 │   ├── test_scanner_safety.py   # SSRF defences
-│   └── test_scan_api.py         # real scans of the practice servers
+│   ├── test_scan_api.py         # real scans of the practice servers
+│   ├── test_storage.py          # database, compare logic, export safety
+│   └── test_history_api.py      # history / export / compare / dashboard endpoints
 ├── .gitattributes               # consistent line endings (Windows + Linux)
 ├── .gitignore
 ├── pytest.ini                   # lets `pytest` find the app package
@@ -321,7 +516,7 @@ pytest -v
 Expected ending:
 
 ```text
-102 passed
+189 passed
 ```
 
 `python -m pytest -v` works too. The suite covers accepted URLs, rejected URLs (including disguised IP tricks such as `http://0x7f.0.0.1`), every endpoint, and the browser page. One test sends every example button on the page to the real API, so the examples students see are always correct.
@@ -338,7 +533,7 @@ Expected ending:
 This is an educational first module, not a production scanner.
 
 - Passing validation does **not** prove a website is safe.
-- Module 1 makes no outbound network requests. The scanner (Modules 2–4) does, so it has its own defences (see the scanner section).
+- Module 1 makes no outbound network requests. The scanner (Modules 2–4) does, so it has its own defences (see the scanner section). The history database (Module 5) has no login, so keep the server on 127.0.0.1: anyone who can reach it can read and delete saved scans.
 - A normal-looking domain can still resolve to a private IP. DNS resolution and destination-address checks must be done immediately before any future connection.
 - Redirects, DNS rebinding, proxies and other server-side request forgery (SSRF) risks must be handled in the scanner before network access is enabled.
 - The server binds to `127.0.0.1`, so only your own computer can reach it. Do not expose this development server to the internet.
@@ -367,10 +562,10 @@ Only assess websites you own or have explicit written permission to test.
 | **2 — Complete** | HTTPS and SSL/TLS certificate inspection |
 | **3 — Complete** | HTTP security-header assessment |
 | **4 — Complete** | Cookie security and information-disclosure checks |
-| 5 | SQLite scan history and downloadable reports (a basic score, grade and JSON download already exist) |
-| 6 | Browser-based dashboard (a simple first page already exists at `/ui/`) |
-| 7 | Controlled active testing against authorized targets |
-| 8 | Integration, test coverage and final documentation |
+| **5 — Complete** | SQLite scan history, JSON/CSV/HTML reports, scan comparison |
+| **6 — Complete** | Browser dashboard: totals, grade chart, score-over-time, compare, export |
+| **7 — Complete** | Controlled active testing: ownership proof, fixed non-destructive checks, audit log |
+| **8 — Started** | API keys, scopes, per-customer data and limits (done); built-in scheduler, webhooks, Docker, final docs (to do) |
 
 ## 11. Troubleshooting
 

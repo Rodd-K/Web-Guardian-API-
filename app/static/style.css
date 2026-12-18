@@ -300,3 +300,84 @@ details.passed summary { cursor: pointer; color: var(--ok); font-weight: 600; ma
 
 @media (max-width: 600px) { .module-head { margin: 0 0 8px; } .grade { width: 84px; height: 84px; font-size: 2.6rem; } }
 table.grid td.value { min-width: 90px; }
+
+
+/* ==========================================================================
+   DASHBOARD (Modules 5 and 6)
+   ========================================================================== */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.card-head { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.card-head h2 { margin: 0; }
+.inline-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+label.inline { display: inline; margin: 0; font-weight: 400; color: var(--muted); }
+select {
+  font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 10px; max-width: 100%;
+}
+select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.small { padding: 3px 10px; font-size: .8rem; }
+
+/* ----- stat tiles ----- */
+.stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+@media (max-width: 700px) { .stat-row { grid-template-columns: repeat(2, 1fr); } }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.stat small { display: block; color: var(--muted); }
+.stat strong { display: block; font-size: 1.8rem; line-height: 1.2; }
+.stat span { color: var(--muted); font-size: .8rem; word-break: break-all; }
+
+/* ----- grade bars ----- */
+.grade-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.grade-track { flex: 1; height: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.grade-fill { height: 100%; min-width: 0; border-radius: 999px; }
+.fill-A, .fill-B { background: var(--ok); } .fill-C, .fill-D { background: var(--warn); } .fill-F { background: var(--bad); } .fill-na { background: var(--muted); }
+.grade-count { min-width: 2ch; text-align: right; font-weight: 700; }
+
+/* ----- trend chart (an SVG picture; classes style its shapes) ----- */
+svg.trend { width: 100%; height: auto; display: block; margin-top: 8px; }
+.trend .band-a { fill: var(--ok-soft); }
+.trend .gridline { stroke: var(--line); stroke-width: 1; }
+.trend .axis-text { fill: var(--muted); font-size: 11px; }
+.trend .trend-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.trend .trend-dot { stroke: var(--card); stroke-width: 2; fill: var(--accent); }
+.trend .dot-A, .trend .dot-B { fill: var(--ok); } .trend .dot-C, .trend .dot-D { fill: var(--warn); } .trend .dot-F { fill: var(--bad); }
+
+/* ----- tables and actions ----- */
+table.grid caption { text-align: left; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.export-links { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.export-links a { margin-left: 5px; color: var(--accent); font-weight: 600; }
+.saved { margin: 4px 0; font-size: .88rem; color: var(--ok); font-weight: 600; }
+.saved .export-links { font-weight: 400; }
+.delta-up { color: var(--ok); font-weight: 700; } .delta-down { color: var(--bad); font-weight: 700; }
+
+/* ----- most common problems ----- */
+.toplist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.toplist li { display: grid; grid-template-columns: auto 1fr minmax(80px, 160px) auto; gap: 12px; align-items: center; }
+.top-title { font-weight: 600; }
+.top-bar { height: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.top-fill { height: 100%; background: var(--accent); }
+.top-count { color: var(--muted); font-size: .85rem; min-width: 5ch; text-align: right; }
+@media (max-width: 600px) { .toplist li { grid-template-columns: auto 1fr; } .top-bar, .top-count { grid-column: 2; } }
+
+/* ----- compare ----- */
+.compare-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 12px; }
+.compare-side { display: grid; gap: 2px; justify-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; }
+.compare-side small { color: var(--muted); }
+.compare-head .arrow { font-size: 1.6rem; }
+.compare-head .score { margin: 0; }
+
+.mini-grade.grade-na { font-size: .7rem; min-width: 30px; }
+@media (max-width: 700px) { .scroll table.grid { min-width: 620px; } }   /* phones: scroll the table sideways instead of crushing it */
+
+/* ---- Module 7: active testing tab ---- */
+.num-inline { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; margin-right: 6px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: .8em; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.token-box code.token { display: block; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 6px; word-break: break-all; user-select: all; }
+.token-box ol { padding-left: 1.2em; }
+.verified-pill { color: #0a6b3a; font-weight: 600; }
+
+/* ---- Module 8: API key box ---- */
+.key-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 1100px; margin: 0 auto 8px; padding: 8px 16px; }
+.key-box input { max-width: 320px; }
+.key-box[hidden] { display: none; }

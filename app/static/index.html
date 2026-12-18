@@ -11,9 +11,11 @@
   BACKEND, written in Python) and shows whatever the API answers.
   Frontend = what you see.   Backend = where the rules live.
 
-  The page has TWO tabs, each with its own JavaScript file:
-    "Security scan"      -> scan.js  (Modules 2, 3, 4: SSL/TLS, headers, cookies)
-    "URL checker"        -> app.js   (Module 1: is this address a safe target?)
+  The page has FOUR tabs, each with its own JavaScript file:
+    "Security scan"      -> scan.js       (Modules 2, 3, 4: SSL/TLS, headers, cookies)
+    "Dashboard"          -> dashboard.js  (Modules 5, 6: saved history, charts, compare, export)
+    "Active testing"     -> active.js     (Module 7: prove ownership, then controlled active checks)
+    "URL checker"        -> app.js        (Module 1: is this address a safe target?)
 
   Open this page at   http://127.0.0.1:8000/ui/   while the server is running.
 -->
@@ -36,9 +38,19 @@
   <div id="api-status" class="pill pill-wait" role="status">Checking API...</div>
 </header>
 
+<!-- Module 8: shown by auth.js only when the server was started with WEBGUARDIAN_AUTH=1 -->
+<div id="key-box" class="key-box" hidden>
+  <label for="api-key">API key</label>
+  <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="wg_..." maxlength="100">
+  <button type="button" id="api-key-save" class="secondary">Use this key</button>
+  <span id="api-key-note" class="hint" role="status"></span>
+</div>
+
 <!-- TABS: scan.js / app.js do not need to know about each other; this tiny script at the bottom switches panels. -->
 <nav class="tabs" role="tablist" aria-label="Tools">
   <button type="button" role="tab" id="tab-scan" class="tab active" aria-selected="true" aria-controls="panel-scan" data-panel="panel-scan">Security scan</button>
+  <button type="button" role="tab" id="tab-dashboard" class="tab" aria-selected="false" aria-controls="panel-dashboard" data-panel="panel-dashboard">Dashboard</button>
+  <button type="button" role="tab" id="tab-active" class="tab" aria-selected="false" aria-controls="panel-active" data-panel="panel-active">Active testing (Module 7)</button>
   <button type="button" role="tab" id="tab-validate" class="tab" aria-selected="false" aria-controls="panel-validate" data-panel="panel-validate">URL checker (Module 1)</button>
 </nav>
 
@@ -96,7 +108,122 @@
   </section>
 </div>
 
-<!-- ############ TAB 2: URL CHECKER (Module 1) ############ -->
+<!-- ############ TAB 2: DASHBOARD (Modules 5 and 6) ############
+     Every scan is saved by the API in a SQLite database (Module 5). This tab reads
+     that history back and draws it (Module 6). dashboard.js fills the empty boxes below. -->
+<div id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" hidden>
+
+  <section class="card" aria-labelledby="dash-title">
+    <div class="card-head">
+      <h2 id="dash-title">Dashboard</h2>
+      <button type="button" id="dash-refresh" class="secondary">Refresh</button>
+    </div>
+    <p class="hint">A summary of every scan saved on this server. Scans are saved automatically; the data lives in
+       a SQLite file, so it is still here after you restart the server.</p>
+    <p id="dash-message" class="empty-note" role="status" hidden></p>
+    <div id="dash-stats" class="stat-row"></div>
+  </section>
+
+  <div class="two-col">
+    <section class="card" aria-labelledby="grades-title">
+      <h2 id="grades-title">Grades so far</h2>
+      <p class="hint">How many scans earned each grade.</p>
+      <div id="dash-grades"></div>
+    </section>
+    <section class="card" aria-labelledby="trend-title">
+      <h2 id="trend-title">Score over time</h2>
+      <label for="trend-host">Website</label>
+      <select id="trend-host"></select>
+      <div id="dash-trend"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="hosts-title">
+    <h2 id="hosts-title">Your websites</h2>
+    <p class="hint">One row per website, using its most recent scan. "Change" compares it with the scan before.</p>
+    <div id="dash-hosts" class="scroll"></div>
+  </section>
+
+  <section class="card" aria-labelledby="top-title">
+    <h2 id="top-title">Most common problems</h2>
+    <p class="hint">Problems that appear in the most saved scans. Fix these first for the biggest effect.</p>
+    <div id="dash-top"></div>
+  </section>
+
+  <section class="card" aria-labelledby="history-title">
+    <div class="card-head">
+      <h2 id="history-title">Scan history</h2>
+      <div class="inline-controls">
+        <label for="hist-host" class="inline">Show</label>
+        <select id="hist-host"></select>
+        <button type="button" id="compare-btn" disabled>Compare 2 selected</button>
+      </div>
+    </div>
+    <p class="hint">Tick two scans of the same website and press <strong>Compare</strong> to see what got better or worse.</p>
+    <div id="dash-history" class="scroll"></div>
+    <p><button type="button" id="hist-more" class="secondary" hidden>Show more</button></p>
+  </section>
+
+  <section id="compare-card" class="card" aria-labelledby="compare-title" hidden>
+    <h2 id="compare-title">Comparison</h2>
+    <div id="dash-compare"></div>
+  </section>
+
+</div><!-- /panel-dashboard -->
+
+<!-- ############ TAB 3: ACTIVE TESTING (Module 7) ############
+     Active tests send extra requests the owner did not ask for, so they only run after you PROVE you own the
+     site by publishing a secret token on it. active.js drives the three steps below. -->
+<div id="panel-active" role="tabpanel" aria-labelledby="tab-active" hidden>
+
+  <section class="card" aria-labelledby="act-title">
+    <h2 id="act-title">Active testing</h2>
+    <p class="hint">Module 7 asks a website a few <em>extra</em> questions: is <code>/.env</code> readable? Is the Git
+       folder public? Is directory listing on? It is deliberately gentle: only GET, HEAD, OPTIONS and TRACE, a fixed
+       list of paths, no passwords guessed, no attacks, a pause between requests, and file contents are never kept.
+       Because it goes beyond what every visitor sees, it only runs on a website where you have <strong>proved ownership</strong>.</p>
+
+    <label for="act-url">Website address</label>
+    <input id="act-url" type="text" inputmode="url" spellcheck="false" placeholder="https://your-own-site.com" maxlength="2100">
+    <label class="permission">
+      <input type="checkbox" id="act-confirm">
+      <span>I own this website, or I have <strong>written permission</strong> to test it.</span>
+    </label>
+    <div id="act-lab" class="examples" hidden></div>
+  </section>
+
+  <section class="card" aria-labelledby="act-s1-title">
+    <h2 id="act-s1-title"><span class="num-inline">1</span> Get your token</h2>
+    <p class="hint">The token is a long random secret. Only someone who can change the website's files can publish it.</p>
+    <p><button type="button" id="act-token-btn">Get my token</button></p>
+    <div id="act-token-box" hidden></div>
+  </section>
+
+  <section class="card" aria-labelledby="act-s2-title">
+    <h2 id="act-s2-title"><span class="num-inline">2</span> Verify, then run</h2>
+    <p class="hint">After publishing the file, press <strong>Check my file</strong>. Verification lasts a limited time.</p>
+    <p class="btn-row">
+      <button type="button" id="act-verify-btn" disabled>Check my file</button>
+      <button type="button" id="act-run-btn" disabled>Run active scan</button>
+    </p>
+    <p id="act-message" class="empty-note" role="status" aria-live="polite" hidden></p>
+  </section>
+
+  <div id="act-status" class="scan-status" role="status" aria-live="polite" hidden></div>
+  <div id="act-output" aria-live="polite"></div>
+
+  <section class="card" aria-labelledby="act-audit-title">
+    <div class="card-head">
+      <h2 id="act-audit-title">Audit log</h2>
+      <button type="button" id="act-audit-refresh" class="secondary">Refresh</button>
+    </div>
+    <p class="hint">A permanent record of every token request, verification and active scan on this server.</p>
+    <div id="act-audit" class="scroll"></div>
+  </section>
+
+</div><!-- /panel-active -->
+
+<!-- ############ TAB 4: URL CHECKER (Module 1) ############ -->
 <div id="panel-validate" role="tabpanel" aria-labelledby="tab-validate" hidden>
 
   <!-- ===== 1. THE JOURNEY OF ONE CLICK ===== -->
@@ -216,13 +343,16 @@ if (response.ok) {            // status 200
 </main>
 
 <footer>
-  <p>Learning project &middot; Modules 1&ndash;4 &middot; Only assess websites you own or have written permission to test.
+  <p>Learning project &middot; Modules 1&ndash;8 &middot; Only assess websites you own or have written permission to test.
      &middot; <a href="/docs">API docs (Swagger)</a></p>
 </footer>
 
 <!-- The script goes last so every element above already exists when it runs. -->
+<script src="auth.js"></script>  <!-- Module 8: API key header, loaded first -->
 <script src="app.js"></script>   <!-- Module 1: URL checker -->
 <script src="scan.js"></script>  <!-- Modules 2-4: scanner -->
+<script src="dashboard.js"></script>  <!-- Modules 5-6: history + dashboard -->
+<script src="active.js"></script>  <!-- Module 7: ownership proof + active testing -->
 <script>
   // Tab switching: show one panel, hide the other.
   document.querySelectorAll(".tab").forEach(function (tab) {
@@ -233,6 +363,7 @@ if (response.ok) {            // status 200
         t.setAttribute("aria-selected", String(on));
         document.getElementById(t.dataset.panel).hidden = !on;
       });
+      document.dispatchEvent(new CustomEvent("webguardian:tab", { detail: tab.dataset.panel }));
     });
   });
 </script>

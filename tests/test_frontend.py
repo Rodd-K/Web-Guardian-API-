@@ -100,3 +100,51 @@ def test_scan_lessons_match_real_api_messages():
     except pydantic.ValidationError as error:
         message = error.errors()[0]["msg"].replace("Value error, ", "")
     assert message in js
+
+
+def test_dashboard_js_is_safe_and_connected():
+    code = (STATIC / "dashboard.js").read_text(encoding="utf-8")
+    stripped = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
+    stripped = re.sub(r"//.*", "", stripped)
+    for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert banned not in stripped
+    page = client.get("/ui/").text
+    assert 'src="dashboard.js"' in page and client.get("/ui/dashboard.js").status_code == 200
+    for element_id in re.findall(r'getElementById\("([^"]+)"\)', code):
+        assert f'id="{element_id}"' in page, element_id
+
+
+def test_every_api_path_the_dashboard_calls_exists():
+    js = (STATIC / "dashboard.js").read_text(encoding="utf-8") + (STATIC / "scan.js").read_text(encoding="utf-8")
+    paths = {p.split("?")[0].rstrip("/") for p in re.findall(r'"(/api/v1/[a-z/]+)', js)}
+    known = {route.path for route in app.routes}
+    for path in paths:
+        assert any(path == r or r.startswith(path + "/") or r.startswith(path + "{") or path.startswith(r.split("{")[0].rstrip("/")) for r in known), path
+
+
+def test_active_js_is_safe_and_connected():
+    code = (STATIC / "active.js").read_text(encoding="utf-8")
+    stripped = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
+    stripped = re.sub(r"//.*", "", stripped)
+    for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert banned not in stripped
+    page = client.get("/ui/").text
+    assert 'src="active.js"' in page and client.get("/ui/active.js").status_code == 200
+    for element_id in re.findall(r'getElementById\("([^"]+)"\)', code):
+        assert f'id="{element_id}"' in page, element_id
+    known = {route.path for route in app.routes}
+    for path in set(re.findall(r'"(/api/v1/[a-z/-]+)', code)):
+        assert path in known, path
+
+
+def test_auth_js_is_safe_and_connected():
+    code = (STATIC / "auth.js").read_text(encoding="utf-8")
+    stripped = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
+    stripped = re.sub(r"//.*", "", stripped)
+    for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert banned not in stripped
+    page = client.get("/ui/").text
+    assert page.index('src="auth.js"') < page.index('src="app.js"')     # must load first
+    for element_id in re.findall(r'getElementById\("([^"]+)"\)', code):
+        assert f'id="{element_id}"' in page, element_id
+    assert 'id="api-key" type="password"' in page                      # the key is never shown on screen
