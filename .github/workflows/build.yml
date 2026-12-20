@@ -1,1 +1,9 @@
 
+name: Build webGuardian
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+  workflow_dispatch:
