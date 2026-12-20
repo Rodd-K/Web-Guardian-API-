@@ -1,0 +1,93 @@
+# Builds the webGuardian PROGRAM for Windows and Linux.
+#
+# When it runs:
+#   * you push a version tag, e.g.   git tag v0.8.0 && git push origin v0.8.0   (also publishes a GitHub Release)
+#   * or you press "Run workflow" on the Actions tab                             (build only, no Release)
+#
+# Each system builds its own program: PyInstaller cannot build a Windows .exe on Linux or the reverse.
+# Every build starts the finished program and checks it works (tools/smoke_test.py) before it is packaged.
+name: Build webGuardian
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    strategy:
+      fail-fast: false            # if Windows fails, still get the Linux build (and see both results)
+      matrix:
+        include:
+          # Linux is built on the OLDEST Ubuntu GitHub offers, so the program also runs on older Linux systems
+          # (a Linux program needs the system libraries of the machine that built it).
+          - os: ubuntu-22.04
+            label: Linux
+          - os: windows-latest
+            label: Windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt pyinstaller
+
+      - name: Run the unit tests
+        run: python -m pytest -q
+        # The tests were written and run on Linux. Until they have passed once on Windows, a Windows
+        # test failure is REPORTED but does not stop the build. Delete the next line when Windows is green.
+        continue-on-error: ${{ runner.os == 'Windows' }}
+
+      - name: Build the program, check it starts, and package it
+        # --skip-tests because the step above already ran them.
+        # tools/smoke_test.py (run inside build_release.py) starts the built program and scans a practice site.
+        run: python tools/build_release.py --skip-tests
+
+      - name: Upload the program
+        uses: actions/upload-artifact@v4
+        with:
+          name: webGuardian-${{ matrix.label }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # Only for version tags: attach both programs to a GitHub Release (a download page you can share).
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the Windows and Linux programs
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Create the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
+          draft: true     # review it on GitHub, then press Publish

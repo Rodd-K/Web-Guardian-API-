@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Environment and local data
+.env
+*.db
+*.sqlite3
+
+# Editors
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Practice-server certificates (regenerated automatically)
+lab/certs/
+
+# Scan history database (Module 5)
+data/
+*.db
+lab/webroot/.well-known/webguardian-verify.txt
+
+# Packaging (build_linux.sh / build_windows.bat)
+build/
+dist/
+release/
+.build-venv/
