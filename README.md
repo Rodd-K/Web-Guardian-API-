@@ -26,6 +26,20 @@ webGuardian is a learning project for building a modular website security assess
 10. [Roadmap](#10-roadmap)
 11. [Troubleshooting](#11-troubleshooting)
 
+## Run it as a program (Windows and Linux)
+
+You can package webGuardian into a folder customers run by double-clicking, with no Python installed. See
+**[BUILD.md](BUILD.md)** for how to build it on Windows and Linux (or let GitHub build both), what was tested,
+and an honest checklist before selling it (licensing, code signing, terms of use). Quick version:
+
+```
+python -m app.launcher            # the same start-up the packaged program uses
+python -m app.launcher --lab      # with the safe practice websites
+bash build_linux.sh               # Linux program      (build_windows.bat on Windows)
+```
+
+---
+
 ## Module 8: API keys (letting others integrate)
 
 Until now webGuardian trusted whoever could reach it. That is fine on your laptop and unsafe anywhere else. Module 8 adds **API keys**, so a company can call webGuardian from *its own* security tools without ever seeing another company's data.
@@ -328,7 +342,7 @@ Each module is split into "collect facts" (network) and "judge facts" (a pure fu
 - Rejects: embedded credentials, fragments, unsupported schemes, malformed or numeric-looking domains, `localhost`/`.local`/`.internal` names, and private, loopback or other non-public IP addresses (IPv4 and IPv6).
 - Generates interactive Swagger documentation automatically.
 - Includes a simple **browser page** (`/ui/`) that shows how a web page, the API and the rules work together.
-- Ships with 190 automated tests.
+- Ships with about 200 automated tests.
 
 ## 2. Project structure
 
@@ -516,7 +530,7 @@ pytest -v
 Expected ending:
 
 ```text
-189 passed
+199 passed
 ```
 
 `python -m pytest -v` works too. The suite covers accepted URLs, rejected URLs (including disguised IP tricks such as `http://0x7f.0.0.1`), every endpoint, and the browser page. One test sends every example button on the page to the real API, so the examples students see are always correct.

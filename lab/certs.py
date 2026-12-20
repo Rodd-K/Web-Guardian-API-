@@ -6,6 +6,7 @@ scanning. Never use these certificates for a real website.
 
 import datetime as dt
 import ipaddress
+import os
 from pathlib import Path
 
 from cryptography import x509
@@ -13,7 +14,10 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-CERT_DIR = Path(__file__).resolve().parent / "certs"
+# Where the lab keeps its files. Normally next to this code; the packaged program sets
+# WEBGUARDIAN_LAB_DIR to a writable folder, because an installed program folder is often read-only.
+LAB_HOME = Path(os.environ.get("WEBGUARDIAN_LAB_DIR") or Path(__file__).resolve().parent)
+CERT_DIR = LAB_HOME / "certs"
 
 
 def _name(common_name: str) -> x509.Name:

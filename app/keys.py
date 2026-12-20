@@ -4,6 +4,8 @@
     python -m app.keys list
     python -m app.keys revoke 3
 
+In the packaged program the same commands are:  webGuardian keys create "Acme SOC" ...
+
 The key is printed ONCE when it is created. Only its hash is stored.
 """
 
@@ -16,7 +18,7 @@ from app.storage import db
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m app.keys", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(prog="webGuardian keys", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     create = sub.add_parser("create", help="make a new key")
     create.add_argument("name", help="who or what this key is for, e.g. 'Acme SOC'")

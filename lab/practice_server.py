@@ -13,7 +13,7 @@ import ssl
 import threading
 from pathlib import Path
 
-from lab.certs import CERT_DIR, make_certs
+from lab.certs import CERT_DIR, LAB_HOME, make_certs
 
 WEAK_HEADERS = [
     ("Server", "Apache/2.2.15 (CentOS)"),
@@ -36,7 +36,7 @@ STRONG_HEADERS = [
 ]
 
 
-DEFAULT_WEBROOT = Path(__file__).parent / "webroot"
+DEFAULT_WEBROOT = LAB_HOME / "webroot"
 VERIFY_PATH = "/.well-known/webguardian-verify.txt"
 
 # Everything below is FAKE, made up for practice. No real secrets are involved.
