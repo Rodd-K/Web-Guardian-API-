@@ -1,8 +1,8 @@
 /* ==========================================================================
-   webGuardian DASHBOARD - the BRAIN for Modules 5 and 6 (JavaScript).
+   webGuardian DASHBOARD - the BRAIN for the Dashboard tab (JavaScript).
 
-   Module 5 (Python, on the server) saves every scan in a SQLite database.
-   Module 6 (this file) reads that history back through the API and DRAWS it.
+   The server (Python) saves every scan in a SQLite database.
+   This file reads that history back through the API and DRAWS it.
    The page does no maths about security: the API sends finished numbers and
    this file only turns them into boxes, bars and a line chart.
 

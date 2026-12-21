@@ -12,10 +12,11 @@
   Frontend = what you see.   Backend = where the rules live.
 
   The page has FOUR tabs, each with its own JavaScript file:
-    "Security scan"      -> scan.js       (Modules 2, 3, 4: SSL/TLS, headers, cookies)
-    "Dashboard"          -> dashboard.js  (Modules 5, 6: saved history, charts, compare, export)
-    "Active testing"     -> active.js     (Module 7: prove ownership, then controlled active checks)
-    "URL checker"        -> app.js        (Module 1: is this address a safe target?)
+    "Dashboard"          -> dashboard.js  (saved history, charts, compare, export)
+    "URL checker"        -> app.js        (is this address a safe target?)
+    "Security scan"      -> scan.js       (SSL/TLS, security headers, cookies)
+    "Active testing"     -> active.js     (prove ownership, then controlled active checks)
+  Also: theme.js (Auto / Light / Dark switch) and auth.js (API key header).
 
   Open this page at   http://127.0.0.1:8000/ui/   while the server is running.
 -->
@@ -23,22 +24,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>webGuardian Security Scanner</title>
+  <meta name="theme-color" content="#020a1c">
+  <title>webGuardian</title>
+  <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>  <!-- first: applies the saved theme before the page is drawn -->
 </head>
 <body>
 
-<header class="top">
-  <div>
-    <h1>webGuardian <span class="thin">security scanner</span></h1>
-    <p class="sub">Check a website's SSL/TLS, security headers and cookies. Only scan sites you own or
-       have written permission to test.</p>
+<header class="site-header">
+  <div class="top">
+    <div class="brand">
+      <img class="brand-logo" src="logo-icon.png" alt="" width="60" height="60">
+      <div>
+        <h1>web<span class="guardian">Guardian</span><span class="thin">Scan &bull; Detect &bull; Protect</span></h1>
+        <p class="sub">Check a website's SSL/TLS, security headers and cookies. Only scan sites you own or
+           have written permission to test.</p>
+      </div>
+    </div>
+    <div class="top-tools">
+      <!-- Theme switch (theme.js). Auto = follow this computer's light/dark setting. -->
+      <div class="theme-switch" role="group" aria-label="Colour theme">
+        <button type="button" data-theme-choice="auto" aria-pressed="true" title="Match this computer's light or dark setting">Auto</button>
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
+      <!-- Filled in by app.js: calls GET /health to see if the API is running -->
+      <div id="api-status" class="pill pill-wait" role="status">Checking API...</div>
+    </div>
   </div>
-  <!-- Filled in by app.js: calls GET /health to see if the API is running -->
-  <div id="api-status" class="pill pill-wait" role="status">Checking API...</div>
 </header>
 
-<!-- Module 8: shown by auth.js only when the server was started with WEBGUARDIAN_AUTH=1 -->
+<!-- Shown by auth.js only when the server was started with WEBGUARDIAN_AUTH=1 -->
 <div id="key-box" class="key-box" hidden>
   <label for="api-key">API key</label>
   <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="wg_..." maxlength="100">
@@ -48,26 +65,26 @@
 
 <!-- TABS: scan.js / app.js do not need to know about each other; this tiny script at the bottom switches panels. -->
 <nav class="tabs" role="tablist" aria-label="Tools">
-  <button type="button" role="tab" id="tab-scan" class="tab active" aria-selected="true" aria-controls="panel-scan" data-panel="panel-scan">Security scan</button>
-  <button type="button" role="tab" id="tab-dashboard" class="tab" aria-selected="false" aria-controls="panel-dashboard" data-panel="panel-dashboard">Dashboard</button>
-  <button type="button" role="tab" id="tab-active" class="tab" aria-selected="false" aria-controls="panel-active" data-panel="panel-active">Active testing (Module 7)</button>
-  <button type="button" role="tab" id="tab-validate" class="tab" aria-selected="false" aria-controls="panel-validate" data-panel="panel-validate">URL checker (Module 1)</button>
+  <button type="button" role="tab" id="tab-dashboard" class="tab active" aria-selected="true" aria-controls="panel-dashboard" data-panel="panel-dashboard">Dashboard</button>
+  <button type="button" role="tab" id="tab-validate" class="tab" aria-selected="false" aria-controls="panel-validate" data-panel="panel-validate">URL checker</button>
+  <button type="button" role="tab" id="tab-scan" class="tab" aria-selected="false" aria-controls="panel-scan" data-panel="panel-scan">Security scan</button>
+  <button type="button" role="tab" id="tab-active" class="tab" aria-selected="false" aria-controls="panel-active" data-panel="panel-active">Active testing</button>
 </nav>
 
 <main>
 
-<!-- ############ TAB 1: SECURITY SCAN (Modules 2, 3, 4) ############ -->
-<div id="panel-scan" role="tabpanel" aria-labelledby="tab-scan">
+<!-- ############ SECURITY SCAN ############ -->
+<div id="panel-scan" role="tabpanel" aria-labelledby="tab-scan" hidden>
 
   <section class="card" aria-labelledby="scan-title">
     <h2 id="scan-title">Scan a website</h2>
-    <p class="hint">Three modules look at what a website <em>already tells every visitor</em>. The scanner sends
+    <p class="hint">Three checks look at what a website <em>already tells every visitor</em>. The scanner sends
        one ordinary page request per redirect &mdash; it never logs in, never submits data, never attacks.</p>
 
-    <ul class="modules">
-      <li><strong>Module 2 &middot; SSL/TLS</strong><small>Is the padlock real? Certificate, expiry, protocol, cipher.</small></li>
-      <li><strong>Module 3 &middot; Security headers</strong><small>Instructions that switch on browser protections.</small></li>
-      <li><strong>Module 4 &middot; Cookies</strong><small>Are session cookies locked down? Does the server leak its software?</small></li>
+    <ul class="functions">
+      <li><strong>SSL/TLS</strong><small>Is the padlock real? Certificate, expiry, protocol, cipher.</small></li>
+      <li><strong>Security headers</strong><small>Instructions that switch on browser protections.</small></li>
+      <li><strong>Cookies &amp; disclosure</strong><small>Are session cookies locked down? Does the server leak its software?</small></li>
     </ul>
 
     <form id="scan-form" autocomplete="off" novalidate>
@@ -108,10 +125,10 @@
   </section>
 </div>
 
-<!-- ############ TAB 2: DASHBOARD (Modules 5 and 6) ############
-     Every scan is saved by the API in a SQLite database (Module 5). This tab reads
-     that history back and draws it (Module 6). dashboard.js fills the empty boxes below. -->
-<div id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" hidden>
+<!-- ############ DASHBOARD ############
+     Every scan is saved by the API in a SQLite database. This tab reads that history
+     back and draws it. dashboard.js fills the empty boxes below. -->
+<div id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
 
   <section class="card" aria-labelledby="dash-title">
     <div class="card-head">
@@ -171,14 +188,14 @@
 
 </div><!-- /panel-dashboard -->
 
-<!-- ############ TAB 3: ACTIVE TESTING (Module 7) ############
+<!-- ############ ACTIVE TESTING ############
      Active tests send extra requests the owner did not ask for, so they only run after you PROVE you own the
      site by publishing a secret token on it. active.js drives the three steps below. -->
 <div id="panel-active" role="tabpanel" aria-labelledby="tab-active" hidden>
 
   <section class="card" aria-labelledby="act-title">
     <h2 id="act-title">Active testing</h2>
-    <p class="hint">Module 7 asks a website a few <em>extra</em> questions: is <code>/.env</code> readable? Is the Git
+    <p class="hint">Active testing asks a website a few <em>extra</em> questions: is <code>/.env</code> readable? Is the Git
        folder public? Is directory listing on? It is deliberately gentle: only GET, HEAD, OPTIONS and TRACE, a fixed
        list of paths, no passwords guessed, no attacks, a pause between requests, and file contents are never kept.
        Because it goes beyond what every visitor sees, it only runs on a website where you have <strong>proved ownership</strong>.</p>
@@ -223,7 +240,7 @@
 
 </div><!-- /panel-active -->
 
-<!-- ############ TAB 4: URL CHECKER (Module 1) ############ -->
+<!-- ############ URL CHECKER ############ -->
 <div id="panel-validate" role="tabpanel" aria-labelledby="tab-validate" hidden>
 
   <!-- ===== 1. THE JOURNEY OF ONE CLICK ===== -->
@@ -343,18 +360,18 @@ if (response.ok) {            // status 200
 </main>
 
 <footer>
-  <p>Learning project &middot; Modules 1&ndash;8 &middot; Only assess websites you own or have written permission to test.
+  <p>webGuardian &middot; Only assess websites you own or have written permission to test.
      &middot; <a href="/docs">API docs (Swagger)</a></p>
 </footer>
 
 <!-- The script goes last so every element above already exists when it runs. -->
-<script src="auth.js"></script>  <!-- Module 8: API key header, loaded first -->
-<script src="app.js"></script>   <!-- Module 1: URL checker -->
-<script src="scan.js"></script>  <!-- Modules 2-4: scanner -->
-<script src="dashboard.js"></script>  <!-- Modules 5-6: history + dashboard -->
-<script src="active.js"></script>  <!-- Module 7: ownership proof + active testing -->
+<script src="auth.js"></script>       <!-- API key header, loaded first -->
+<script src="app.js"></script>        <!-- URL checker -->
+<script src="scan.js"></script>       <!-- Security scan -->
+<script src="dashboard.js"></script>  <!-- Dashboard: history + charts -->
+<script src="active.js"></script>     <!-- Active testing: ownership proof + checks -->
 <script>
-  // Tab switching: show one panel, hide the other.
+  // Tab switching: show one panel, hide the others.
   document.querySelectorAll(".tab").forEach(function (tab) {
     tab.addEventListener("click", function () {
       document.querySelectorAll(".tab").forEach(function (t) {
@@ -366,6 +383,8 @@ if (response.ok) {            // status 200
       document.dispatchEvent(new CustomEvent("webguardian:tab", { detail: tab.dataset.panel }));
     });
   });
+  // The Dashboard is the first tab, so tell dashboard.js it is on screen right now.
+  document.dispatchEvent(new CustomEvent("webguardian:tab", { detail: "panel-dashboard" }));
 </script>
 </body>
 </html>

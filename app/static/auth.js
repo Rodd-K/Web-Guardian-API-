@@ -1,5 +1,5 @@
 /* ==========================================================================
-   webGuardian API KEY helper (Module 8) - loaded FIRST, before the other scripts.
+   webGuardian API KEY helper - loaded FIRST, before the other scripts.
 
    When the server runs with WEBGUARDIAN_AUTH=1, every API call needs an API key.
    This tiny file does three jobs so the other scripts do not have to change:

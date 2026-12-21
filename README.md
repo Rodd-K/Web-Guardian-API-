@@ -119,7 +119,7 @@ Modules 2–6 are **passive**: they read what a site already shows every visitor
 2. **Publish it** on your site in a plain text file at `/.well-known/webguardian-verify.txt`, then call `POST /api/v1/verify/check`. webGuardian fetches the file (no redirects) and compares the token. Verification is per `host:port` and lasts 24 hours.
 3. **Run the scan** &mdash; `POST /api/v1/active-scan`. Without step 2 it answers **HTTP 403**.
 
-All three need `"confirm_authorized": true`. In the browser use the **Active testing (Module 7)** tab. `GET /api/v1/audit` lists every token request, verification and scan.
+All three need `"confirm_authorized": true`. In the browser use the **Active testing** tab. `GET /api/v1/audit` lists every token request, verification and scan.
 
 ### What it checks (a fixed list, no user-supplied paths)
 
@@ -251,7 +251,7 @@ Every finding has a severity (critical, high, medium, low, info, pass). Score = 
 
 ### Use it in the browser
 
-Open `http://127.0.0.1:8000/ui/`. The **Security scan** tab is the default; the old URL checker is the second tab. Tick the permission box, press **Run scan**, and read the grade, certificate card, header table, cookie table and the findings list (click a finding for the fix). **Download full report** saves the JSON.
+Open `http://127.0.0.1:8000/ui/`. The page opens on the **Dashboard**; the tabs, left to right, are **Dashboard, URL checker, Security scan, Active testing**. Open **Security scan**. Tick the permission box, press **Run scan**, and read the grade, certificate card, header table, cookie table and the findings list (click a finding for the fix). **Download full report** saves the JSON.
 
 ### Practise safely: lab mode
 
@@ -355,8 +355,10 @@ webGuardian/
 │   ├── static/                  # the FRONTEND (what the browser shows)
 │   │   ├── index.html           #   the page skeleton: text, boxes, buttons
 │   │   ├── style.css            #   the look: colours and layout
-│   │   ├── app.js               #   Module 1 tab: calls the validator, shows answers
-│   │   ├── scan.js              #   Scanner tab: runs scans, draws the report
+│   │   ├── theme.js             #   Auto / Light / Dark switch (remembered in the browser)
+│   │   ├── logo-icon.png favicon.png logo.png  # branding
+│   │   ├── app.js               #   URL checker tab: calls the validator, shows answers
+│   │   ├── scan.js              #   Security scan tab: runs scans, draws the report
 │   │   └── dashboard.js         #   Dashboard tab: history, charts, compare, export
 │   ├── config.py ratelimit.py   # settings (lab mode, database) and scan rate limit
 │   ├── reports.py               # Module 5: JSON/CSV/HTML exports
@@ -597,3 +599,8 @@ Only assess websites you own or have explicit written permission to test.
 ---
 
 **webGuardian — Learn. Assess. Secure.**
+
+
+## Look and feel
+
+The page uses the webGuardian logo colours (navy-black and electric blue). The **Auto / Light / Dark** buttons in the header choose the theme: **Auto** follows the computer's own light or dark setting (and changes with it), **Light** and **Dark** force a theme and are remembered in that browser only. The colours live in the `:root` block at the top of `app/static/style.css`; change them there. The logo files are in `app/static/`, and `packaging/webguardian.ico` is the program's Windows icon.

@@ -41,10 +41,10 @@ from app.schemas import (
 app = FastAPI(
     title="webGuardian API",
     description=(
-        "A modular website security assessment API. "
-        "Module 1 validates URLs. Module 2 checks SSL/TLS, Module 3 security headers, "
-        "Module 4 cookies and information disclosure. Module 5 keeps a SQLite scan history with "
-        "exports and comparisons; Module 6 is the dashboard at /ui/. Module 7 is controlled active testing, only for websites "
+        "A website security assessment API. "
+        "The URL checker validates addresses. The security scan checks SSL/TLS, security headers, "
+        "and cookies and information disclosure. Every scan is saved in a SQLite history with "
+        "exports and comparisons, and the dashboard at /ui/ shows it. Active testing is controlled, only for websites "
         "whose ownership you prove first. Passive scans send one GET per hop; all scans need confirm_authorized=true. "
         "A simple browser page that uses this API is at /ui/."
     ),
@@ -59,7 +59,7 @@ def home():
         "application": "webGuardian",
         "message": "Website Security Assessment API is running",
         "version": __version__,
-        "stage": "module_8_api_keys",
+        "stage": "ready",
     }
 
 
@@ -98,11 +98,11 @@ def config():
         "version": __version__,
         "lab_mode": settings.lab_mode,
         "rate_limit_per_minute": settings.rate_limit_per_minute,
-        "modules": {"tls": "Module 2: SSL/TLS", "headers": "Module 3: Security headers", "cookies": "Module 4: Cookies and disclosure"},
+        "modules": {"tls": "SSL/TLS", "headers": "Security headers", "cookies": "Cookies and disclosure"},
         "lab_targets": LAB_TARGETS if settings.lab_mode else [],
         "auth_required": settings.auth_required,
         "active": {
-            "name": "Module 7: Active testing",
+            "name": "Active testing",
             "rate_limit_per_minute": settings.active_rate_limit_per_minute,
             "max_requests": settings.active_max_requests,
             "delay_seconds": settings.active_delay,
@@ -129,25 +129,25 @@ def _scan(request: ScanRequest, checks: list[str], principal: Principal) -> Scan
 
 @app.post("/api/v1/scan", response_model=ScanResponse, tags=["Scanner"])
 def scan_website(request: ScanRequest, principal: Principal = Depends(guard("scan"))):
-    """Run the chosen modules (default: all three) and return one combined report."""
+    """Run the chosen checks (default: all three) and return one combined report."""
     return _scan(request, request.checks, principal)
 
 
 @app.post("/api/v1/scan/tls", response_model=ScanResponse, tags=["Scanner"])
 def scan_tls(request: ScanRequest, principal: Principal = Depends(guard("scan"))):
-    """Module 2 only: certificate, protocol versions and cipher."""
+    """SSL/TLS check only: certificate, protocol versions and cipher."""
     return _scan(request, ["tls"], principal)
 
 
 @app.post("/api/v1/scan/headers", response_model=ScanResponse, tags=["Scanner"])
 def scan_headers(request: ScanRequest, principal: Principal = Depends(guard("scan"))):
-    """Module 3 only: security headers."""
+    """Security headers check only: security headers."""
     return _scan(request, ["headers"], principal)
 
 
 @app.post("/api/v1/scan/cookies", response_model=ScanResponse, tags=["Scanner"])
 def scan_cookies(request: ScanRequest, principal: Principal = Depends(guard("scan"))):
-    """Module 4 only: cookie flags and information disclosure."""
+    """Cookies and disclosure check only: cookie flags and information disclosure."""
     return _scan(request, ["cookies"], principal)
 
 
@@ -196,7 +196,7 @@ def verify_check(body: VerifyRequest, http: Request, principal: Principal = Depe
 
 @app.post("/api/v1/active-scan", response_model=ScanResponse, tags=["Active testing"])
 def active_scan(body: ActiveScanRequest, http: Request, principal: Principal = Depends(guard("active", strict=True))):
-    """Module 7: run the fixed, non-destructive active checks. Refused (403) unless ownership is verified."""
+    """Active testing: run the fixed, non-destructive active checks. Refused (403) unless ownership is verified."""
     settings = get_settings()
     try:
         origin = verification.require_verified(settings, body.url, principal.owner)

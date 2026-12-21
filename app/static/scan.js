@@ -1,5 +1,5 @@
 /* ==========================================================================
-   webGuardian SCANNER page - the BRAIN for Modules 2, 3 and 4 (JavaScript).
+   webGuardian SCANNER page - the BRAIN for the Security scan tab (JavaScript).
 
    Same idea as app.js: the page asks the API, the API does the real work in
    Python, and this file only shows the answer. Read the numbered parts in order:
@@ -228,7 +228,7 @@ function heroCard(data) {
       redirectStrip(data.redirect_chain)));
 }
 
-/* ----- download links for a SAVED scan (Module 5 builds these files on the server) ----- */
+/* ----- download links for a SAVED scan (the server builds these files) ----- */
 function exportLinks(scanId) {
   const base = "/api/v1/history/" + scanId + "/export?format=";
   return h("span", { class: "export-links" },
@@ -248,15 +248,15 @@ function redirectStrip(chain) {
   return h("div", { class: "redirects" }, h("strong", null, "Path followed: "), parts);
 }
 
-/* ----- Module 7 card: what the active scan asked, and what came back (used by scan.js and active.js) ----- */
+/* ----- Active testing card: what the active scan asked, and what came back (used by scan.js and active.js) ----- */
 function activeCard(active) {
-  if (active.error) return errorCard("Module 7 · Active testing", active.error);
+  if (active.error) return errorCard("Active testing", active.error);
   const rows = active.requests.map(q => h("tr", null,
     h("td", null, q.method), h("td", { class: "value" }, q.path),
     h("td", null, q.status === null ? "-" : q.status), h("td", null, q.note || "")));
-  return sectionCard("Module 7 · Active testing",
+  return sectionCard("Active testing",
     "Every request webGuardian sent to " + active.origin + ". Nothing is hidden, and file contents are never kept.",
-    h("div", { class: "module-head" }, h("span", { class: "module-name" }, active.requests_made + " requests"),
+    h("div", { class: "section-head" }, h("span", { class: "section-name" }, active.requests_made + " requests"),
       h("span", { class: "mini-grade grade-" + active.grade }, active.grade)),
     active.stopped_early ? h("p", { class: "empty-note" }, "Ended early: " + active.stopped_early) : null,
     h("details", { class: "passed" }, h("summary", null, "Show the requests"),
@@ -266,15 +266,15 @@ function activeCard(active) {
         h("tbody", null, rows)))));
 }
 
-/* ----- Module 2 card ----- */
-function moduleHeader(name, report) {
-  return h("div", { class: "module-head" },
-    h("span", { class: "module-name" }, name),
+/* ----- SSL/TLS card ----- */
+function sectionBadge(name, report) {
+  return h("div", { class: "section-head" },
+    h("span", { class: "section-name" }, name),
     report.error ? pill("not completed", "high") : h("span", { class: "mini-grade grade-" + report.grade }, report.grade));
 }
 
 function tlsCard(tls) {
-  if (tls.error) return errorCard("Module 2 · SSL/TLS", tls.error);
+  if (tls.error) return errorCard("SSL/TLS", tls.error);
   const cert = tls.certificate;
   const body = [];
 
@@ -298,8 +298,8 @@ function tlsCard(tls) {
 
     if (cert) body.push(certificateBlock(cert));
   }
-  return sectionCard("Module 2 · SSL/TLS", "The padlock: encryption and the certificate that proves who the server is.",
-    moduleHeader("", tls), body);
+  return sectionCard("SSL/TLS", "The padlock: encryption and the certificate that proves who the server is.",
+    sectionBadge("", tls), body);
 }
 
 function legacyText(tls) {
@@ -334,18 +334,18 @@ function certificateBlock(cert) {
       h("dd", { class: "chips-inline" }, cert.san.length ? cert.san.map(name => h("span", { class: "san" }, name)) : "-")));
 }
 
-/* ----- Module 3 card ----- */
+/* ----- Security headers card ----- */
 function headersCard(report) {
-  if (report.error) return errorCard("Module 3 · Security headers", report.error);
+  if (report.error) return errorCard("Security headers", report.error);
   const rows = report.rows.map(row =>
     h("tr", null,
       h("td", null, h("code", null, row.name)),
       h("td", null, pill(row.present ? STATUS_WORD[row.status] || row.status : (row.status === "pass" ? "Not set (fine)" : "Missing"), row.status)),
       h("td", { class: "value" }, row.present ? h("code", null, row.value) : h("span", { class: "muted" }, "not sent")),
       h("td", { class: "purpose" }, row.purpose)));
-  return sectionCard("Module 3 · Security headers",
+  return sectionCard("Security headers",
     "Instructions the server gives the visitor's browser. A missing header means the browser uses weaker defaults.",
-    moduleHeader("", report),
+    sectionBadge("", report),
     h("p", { class: "hint" }, "Read from " + report.final_url + " (HTTP " + report.status_code + ")"),
     h("div", { class: "scroll" }, h("table", { class: "grid" },
       h("thead", null, h("tr", null, h("th", null, "Header"), h("th", null, "Result"), h("th", null, "Value"), h("th", null, "What it does"))),
@@ -354,9 +354,9 @@ function headersCard(report) {
 
 const STATUS_WORD = { pass: "Good", info: "Note", low: "Weak", medium: "Weak", high: "Bad", critical: "Bad", missing: "Missing" };
 
-/* ----- Module 4 card ----- */
+/* ----- Cookies card ----- */
 function cookiesCard(report, disclosure) {
-  if (report.error) return errorCard("Module 4 · Cookies & disclosure", report.error);
+  if (report.error) return errorCard("Cookies & disclosure", report.error);
   const yes = (value) => value ? pill("yes", "pass") : pill("no", "high");
 
   let cookieTable;
@@ -387,14 +387,14 @@ function cookiesCard(report, disclosure) {
             h("td", { class: "purpose" }, item.note)))))))
     : h("p", { class: "empty-note" }, "No software names, versions or internal addresses were revealed.");
 
-  return sectionCard("Module 4 · Cookies & disclosure",
+  return sectionCard("Cookies & disclosure",
     "Cookies remember who you are, so a stolen session cookie is a stolen login. The scanner shows each cookie's protections - never its secret value.",
-    moduleHeader("", report), cookieTable, leaks);
+    sectionBadge("", report), cookieTable, leaks);
 }
 
 function errorCard(title, message) {
   return sectionCard(title, null, h("div", { class: "result result-warn" },
-    h("p", { class: "verdict" }, "This module could not finish"), h("p", { class: "why" }, message)));
+    h("p", { class: "verdict" }, "This check could not finish"), h("p", { class: "why" }, message)));
 }
 
 /* ----- the combined list of problems, worst first ----- */
@@ -403,7 +403,7 @@ function findingsCard(findings) {
   const passed = findings.filter(f => f.severity === "pass");
 
   const list = problems.length === 0
-    ? h("p", { class: "empty-note" }, "No problems found by the modules you ran.")
+    ? h("p", { class: "empty-note" }, "No problems found by the checks you ran.")
     : h("ul", { class: "findings" }, problems.map(findingItem));
 
   return sectionCard("Findings", "Everything that needs attention, most serious first. Click one to see how to fix it.",
@@ -419,7 +419,7 @@ function findingItem(f) {
   return h("li", { class: "finding finding-" + f.severity },
     h("details", null,
       h("summary", null, pill(SEVERITY_LABEL[f.severity], f.severity), " ", h("span", { class: "ftitle" }, f.title),
-        h("span", { class: "fmodule" }, f.module)),
+        h("span", { class: "farea" }, f.module)),
       h("p", null, f.detail),
       f.evidence ? h("p", null, h("small", null, "Seen: "), h("code", null, f.evidence)) : null,
       f.fix ? h("p", { class: "fix" }, h("strong", null, "How to fix: "), f.fix) : null));

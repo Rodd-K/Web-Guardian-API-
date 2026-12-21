@@ -1,4 +1,4 @@
-"""Module 5: downloadable reports (JSON, CSV and a standalone HTML page).
+"""Downloadable reports (JSON, CSV and a standalone HTML page).
 
 THE DANGER HERE: a scanned server decides some of the text in a report (header
 values, cookie names). A hostile server could send "<script>..." or "=HYPERLINK(...)".
@@ -105,12 +105,12 @@ def to_html(report: dict) -> str:
     problems = [f for f in findings if f["severity"] != "pass"]
     parts.append("<h2>Findings</h2>")
     if problems:
-        parts.append(_table(["Severity", "Module", "Problem", "How to fix"], [
+        parts.append(_table(["Severity", "Area", "Problem", "How to fix"], [
             [f"<span class='sev sev-{_e(f['severity'])}'>{_e(f['severity']).capitalize()}</span>", _e(f["module"]),
              f"<strong>{_e(f['title'])}</strong><br>{_e(f['detail'])}" + (f"<br><code>{_e(f['evidence'])}</code>" if f.get("evidence") else ""),
              _e(f.get("fix") or "")] for f in problems]))
     else:
-        parts.append("<p>No problems found by the modules that ran.</p>")
+        parts.append("<p>No problems found by the checks that ran.</p>")
     passed = [f for f in findings if f["severity"] == "pass"]
     if passed:
         parts.append(f"<p>{len(passed)} checks passed: " + ", ".join(_e(f["title"]) for f in passed) + ".</p>")
@@ -122,14 +122,14 @@ def to_html(report: dict) -> str:
                 ["Issued to", cert.get("subject")], ["Issued by", cert.get("issuer")],
                 ["Valid", f"{(cert.get('not_before') or '')[:10]} to {(cert.get('not_after') or '')[:10]} ({cert.get('days_remaining')} days left)"],
                 ["Key", f"{cert.get('key_type')} {cert.get('key_bits') or ''}"], ["Names", ", ".join(cert.get("san") or [])]]
-        parts.append("<h2>Module 2: SSL/TLS</h2>" + _table(["Item", "Value"], [[_e(k), _e(v)] for k, v in rows]))
+        parts.append("<h2>SSL/TLS</h2>" + _table(["Item", "Value"], [[_e(k), _e(v)] for k, v in rows]))
     hdr = report.get("headers")
     if hdr and not hdr.get("error"):
-        parts.append("<h2>Module 3: Security headers</h2>" + _table(["Header", "Result", "Value"], [
+        parts.append("<h2>Security headers</h2>" + _table(["Header", "Result", "Value"], [
             [f"<code>{_e(r['name'])}</code>", _e(r["status"]), f"<code>{_e(r['value'])}</code>" if r.get("present") else "not sent"] for r in hdr["rows"]]))
     ck = report.get("cookies")
     if ck and not ck.get("error") and ck.get("cookies"):
-        parts.append("<h2>Module 4: Cookies</h2>" + _table(["Cookie", "Secure", "HttpOnly", "SameSite"], [
+        parts.append("<h2>Cookies</h2>" + _table(["Cookie", "Secure", "HttpOnly", "SameSite"], [
             [f"<code>{_e(c['name'])}</code>", _e(c["secure"]), _e(c["http_only"]), _e(c["same_site"] or "not set")] for c in ck["cookies"]]))
     parts.append("<footer>Passive checks only. A good grade means well configured, not secure. Only scan sites you own or have written permission to test.</footer>")
     return ("<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"

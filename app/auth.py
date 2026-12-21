@@ -1,4 +1,4 @@
-"""Module 8: API keys, so other people's systems can use webGuardian.
+"""API keys, so other people's systems can use webGuardian.
 
 THE IDEA
     Every caller gets its OWN key. A request that carries a valid key is allowed; a request
@@ -37,9 +37,9 @@ from app.storage import db
 KEY_PREFIX = "wg_"
 SCOPES = ("scan", "history", "active")
 SCOPE_HELP = {
-    "scan": "Run passive scans (Modules 1-4)",
-    "history": "Read, compare, export and delete saved scans; dashboard (Modules 5-6)",
-    "active": "Ownership verification and active testing, plus the audit log (Module 7)",
+    "scan": "Run URL checks and passive scans",
+    "history": "Read, compare, export and delete saved scans; and the dashboard",
+    "active": "Ownership verification and active testing, plus the audit log",
 }
 FAILED_AUTH_PER_MINUTE = 10
 
@@ -126,7 +126,7 @@ def guard(scope: str, strict: bool = False):
     def dependency(request: Request, principal: Principal = Depends(authenticate)) -> Principal:
         if scope not in principal.scopes:
             raise HTTPException(status_code=403, detail=f"This API key does not have the '{scope}' permission.")
-        # Count the limit per key when keys are on; per IP address otherwise (the Module 1-7 behaviour).
+        # Count the limit per key when keys are on; per IP address otherwise (the behaviour when keys are off).
         request.state.client_key = None if principal.is_local else principal.owner
         (ratelimit.rate_limit_active if strict else ratelimit.rate_limit)(request)
         return principal

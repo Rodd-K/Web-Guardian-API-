@@ -1,5 +1,5 @@
 /* ==========================================================================
-   webGuardian ACTIVE TESTING tab - the BRAIN for Module 7 (JavaScript).
+   webGuardian ACTIVE TESTING tab - the BRAIN for the Active testing tab (JavaScript).
 
    The page asks the API; the API does the real work. Three steps:
      1. POST /api/v1/verify/challenge  -> get a secret token to publish on your site

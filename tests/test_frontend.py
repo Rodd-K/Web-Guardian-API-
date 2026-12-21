@@ -148,3 +148,48 @@ def test_auth_js_is_safe_and_connected():
     for element_id in re.findall(r'getElementById\("([^"]+)"\)', code):
         assert f'id="{element_id}"' in page, element_id
     assert 'id="api-key" type="password"' in page                      # the key is never shown on screen
+
+
+# ---------------------------------------------------------------- look and feel
+import re as _re
+from pathlib import Path as _Path
+
+_STATIC = _Path(__file__).resolve().parent.parent / "app" / "static"
+
+
+def test_ui_tabs_in_requested_order():
+    html = (_STATIC / "index.html").read_text(encoding="utf-8")
+    labels = _re.findall(r'<button[^>]*role="tab"[^>]*>([^<]+)</button>', html)
+    assert labels == ["Dashboard", "URL checker", "Security scan", "Active testing"]
+
+
+def test_ui_has_no_module_wording():
+    for name in ["index.html", "app.js", "scan.js", "dashboard.js", "active.js", "auth.js", "theme.js", "style.css"]:
+        text = (_STATIC / name).read_text(encoding="utf-8")
+        assert not _re.search(r"\bModules?\b\s*\d", text, _re.I), name
+        assert "Module" not in text, name
+
+
+def test_dashboard_is_the_default_panel():
+    html = (_STATIC / "index.html").read_text(encoding="utf-8")
+    assert _re.search(r'id="panel-dashboard"[^>]*>', html)
+    assert "hidden" not in _re.search(r'<div id="panel-dashboard"[^>]*>', html).group(0)
+    for other in ("panel-scan", "panel-validate", "panel-active"):
+        assert "hidden" in _re.search(r'<div id="%s"[^>]*>' % other, html).group(0)
+
+
+def test_theme_switch_and_logo_assets_exist():
+    html = (_STATIC / "index.html").read_text(encoding="utf-8")
+    for choice in ("auto", "light", "dark"):
+        assert f'data-theme-choice="{choice}"' in html
+    assert '<script src="theme.js">' in html
+    for f in ("logo-icon.png", "favicon.png", "logo.png", "theme.js"):
+        assert (_STATIC / f).is_file(), f
+    css = (_STATIC / "style.css").read_text(encoding="utf-8")
+    assert 'data-theme="dark"' in css and "prefers-color-scheme: dark" in css
+
+
+def test_theme_js_is_safe():
+    js = (_STATIC / "theme.js").read_text(encoding="utf-8")
+    for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert bad not in js

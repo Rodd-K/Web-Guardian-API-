@@ -23,14 +23,14 @@ class WebsiteRequest(BaseModel):
 
 
 class ScanRequest(WebsiteRequest):
-    """What a scan needs: the URL, which modules to run, and a permission promise."""
+    """What a scan needs: the URL, which checks to run, and a permission promise."""
 
     checks: list[Literal["tls", "headers", "cookies"]] = Field(
         default_factory=lambda: ["tls", "headers", "cookies"],
         min_length=1,
-        description="Modules to run: tls (Module 2), headers (Module 3), cookies (Module 4).",
+        description="Checks to run: tls (SSL/TLS), headers (security headers), cookies (cookies and disclosure).",
     )
-    save: bool = Field(True, description="Store the report in the scan history (Module 5).")
+    save: bool = Field(True, description="Store the report in the scan history.")
     confirm_authorized: bool = Field(
         False, validate_default=True, description="Must be true: you own this site or have written permission to test it."
     )
@@ -72,7 +72,7 @@ class HealthResponse(BaseModel):
     service: str
 
 
-# ---- Module 5 / 6: history and dashboard ------------------------------------------------------
+# ---- history and dashboard ------------------------------------------------------
 class HistoryItem(BaseModel):
     id: int
     host: str
@@ -150,7 +150,7 @@ class DashboardResponse(BaseModel):
     recent: list[HistoryItem]
 
 
-# ---------------------------------------------------------------- Module 7: active testing
+# ---------------------------------------------------------------- active testing
 class VerifyRequest(WebsiteRequest):
     confirm_authorized: bool = Field(
         False, validate_default=True, description="Must be true: you own this site or have written permission to test it."
@@ -195,7 +195,7 @@ class AuditItem(BaseModel):
     detail: str
 
 
-# ---------------------------------------------------------------- Module 8: API keys
+# ---------------------------------------------------------------- API keys
 class KeyCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=60, description="Who or what the key is for, e.g. 'Acme SOC'.")
     scopes: list[Literal["scan", "history", "active"]] = Field(

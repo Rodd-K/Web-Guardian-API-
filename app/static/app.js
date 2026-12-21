@@ -286,7 +286,7 @@ async function runCheck(url) {
   if (answer.status === 200) {
     showResult("ok", "Accepted", [
       ["why", "This URL passed every rule."],
-      ["lesson", "Nothing was scanned and no website was contacted. Module 1 only checks that the address is a safe target."],
+      ["lesson", "Nothing was scanned and no website was contacted. The URL checker only checks that the address is a safe target."],
     ]);
     addHistory(url, true);
   } else if (answer.status === 422) {
