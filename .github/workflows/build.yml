@@ -8,7 +8,7 @@
 # Every build starts the finished program and checks it works (tools/smoke_test.py) before it is packaged.
 name: Build webGuardian
 
-on:
+'on':
   push:
     tags:
       - "v*"
